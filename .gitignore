@@ -1,0 +1,11 @@
+so/
+ma-vao.txt
+cau-hinh.json
+dem-*
+*.jsonl
+duyet-ngay.json
+xin-lan-cuoi.txt
+sao-luu/
+__pycache__/
+*.tam
+node_modules/

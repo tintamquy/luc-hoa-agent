@@ -1,0 +1,37 @@
+{
+ "so": 0,
+ "luc": "2027-01-01 01:19:57",
+ "loai": "khoi-dau",
+ "noi": {
+  "ten": "Sách trắng Công ty Lục Hoà Agent",
+  "ban": {
+   "nguyen-tac-vi": "6fb1716e4bda4aeeef16b47afcd72a55c6d8bbd3e77aa450d18d4d04ba69f733",
+   "phan-goc-vi": "a2bca62b078710a7f8822005d539aad061b8a89b266ff35c807707c49739f791",
+   "pi.md": "23d924ac17604e8b4cd94abf24fe2a0478619501b3d633d53c5f2686a42d8727",
+   "zh.md": "3bcfa87cbd9abf9616b63cb409d570b8fee8874eccddb8beae5b924eb0c4f416",
+   "en.md": "4d5937d95c09f7612382469b18d325cc52566c34c334dae39934561d6d41c61d",
+   "es.md": "bd16db4a19e7877b88c3491ba42041a3e1a396d34d6e4b2bd99ec412747a6917",
+   "fr.md": "ef407bc6a413cc74884ffd7e969011bdea154287bc201ec2acbbc8168329e0b1",
+   "ar.md": "71baef1f5ec7481509f5ac7ae5e86bee2582aa40092ef70a6bf52635c01024a0",
+   "hi.md": "3f0437fd3b50aecf56d67f30b512c0f336aaa9fdc765bd269bf8b30946a3dc47",
+   "ky-hieu.md": "d97f128d3b8939d27301b936dddd1d6e67a30fdf08148c54dae800ecb3fed6f1",
+   "may.json": "f4707169bee2a8ad97828a5b6cedd54942a3556c2075b2419bf71d01ec780d09"
+  },
+  "luat": "Khi các bản lệch nhau thì hiểu theo bản tiếng Việt. Lỗi dịch thì ghi đính chính ở khối mới, không sửa khối đầu.",
+  "nhan": {
+   "dich": "Bản AI dịch, chưa có người bản ngữ hay học giả nào duyệt, không dùng để phân xử."
+  },
+  "phieu": {
+   "so_nguoi": 26,
+   "tep": [
+    "83bffb41b751127fbd1b51dfb829e8404177f1f7c4c723598f3ae253d325c10e",
+    "471da685d794168e0ca5b60f778d78dd97ad96939eb706388319531cb3e08b28",
+    "7a16350270452034125175345bb3b984f14837a914c08ee48f58034e2fd8be84"
+   ]
+  }
+ },
+ "muoi": "",
+ "noi_ma": "d2dece754180a71230a0a8d7f3a396bb3266c10e5e435f2fd1e62568216513bc",
+ "truoc": "0000000000000000000000000000000000000000000000000000000000000000",
+ "ma": "d80ba3a14d3015e3bf0769c7af3d65723092ae19eaea1462822f94b33ddc89ea"
+}

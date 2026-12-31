@@ -1,0 +1,5 @@
+from RattleGenerated.Prelude use Bool, cond, false
+
+-- Bốn người cùng thuận. Thiếu một người là không.
+abbrev pub nhat_tri : Bool → Bool → Bool → Bool → Bool
+nhat_tri a b c d = cond a (cond b (cond c d false) false) false

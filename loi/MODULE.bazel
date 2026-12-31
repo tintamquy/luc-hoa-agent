@@ -1,0 +1,9 @@
+"""Lõi của Công ty Lục Hoà Agent."""
+
+module(name = "luc_hoa")
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../../rattle/rattle",  # Sửa theo chỗ đặt mã nguồn Rattle trên máy dựng.
+)
