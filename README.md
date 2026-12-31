@@ -20,28 +20,33 @@ flowchart LR
 ```
 
 ## Những ý đáng học
-- **Nguyên tắc nằm ở cửa duy nhất tới AI.** Mọi lời gọi đều đi qua hàm `dan()`, nên không nhân viên nào nhận việc mà thiếu năm giới và lục hoà. Ai sửa một chữ thì chương trình không chạy.
+- **Nguyên tắc nằm ở cửa duy nhất tới AI.** Mọi lời gọi đều đi qua hàm `dan()`, nên không nhân viên nào nhận việc mà thiếu năm giới và lục hoà. Lỡ sửa một chữ thì chương trình không chạy. Đây là chốt chống sửa nhầm: người cố ý sửa mã thì cũng đổi được cả dấu niêm.
 - **Đồng thuận 100%.** Mỗi người bỏ phiếu riêng, không thấy phiếu của nhau. Người vắng không được tính là thuận.
-- **Mỗi nhân viên một mô hình.** 19 mô hình khác nhau cho 26 người, để không cùng sai một kiểu. Lần bỏ phiếu cho sách trắng, chính các phiếu chống đã tìm ra lỗi thật.
+- **Nhiều mô hình khác nhau.** 19 mô hình cho 26 người, bốn người Ban quản trị là bốn mô hình, để bớt cùng sai một kiểu. Lần bỏ phiếu cho sách trắng, chính các phiếu chống đã tìm ra lỗi thật.
 - **Dịch ngược để kiểm nghĩa.** Mỗi bản dịch được mô hình khác dịch trở lại mà không xem bản gốc, rồi so từng điều.
 - **Nhật ký nối khối**, bắt đầu từ sách trắng. Sửa một dòng cũ thì cả chuỗi lệch.
 - **Trí nhớ là tệp chữ thường.** Mở được bằng Obsidian, chép sang máy khác là chạy tiếp.
 
 ## Chạy thử
-Cần Python 3.10 trở lên. Không phải cài thư viện nào.
+Cần Python 3.10 trở lên. Không phải cài thư viện nào. **Trên Windows, gõ `py` thay cho `python3`.**
 
 ```bash
 python3 mau/thu.py            # bài thử, không cần AI
 python3 mau/cong_ty.py lap    # lập sổ sách và cau-hinh.json
+python3 mau/cong_ty.py mot-mo-hinh TÊN-MÔ-HÌNH   # chỉ có một AI thì cho mọi người dùng chung
+python3 mau/cong_ty.py kiem   # hỏi thử từng mô hình một câu
 python3 mau/cong_ty.py chay   # chạy, trang ở http://127.0.0.1:8200
 ```
 
-Mã vào nằm trong `mau/ma-vao.txt`. Để làm việc thật cần ít nhất:
-- **Claude Code** đã đăng nhập, dùng cho Ban quản trị và người soát.
-- **Một AI chạy trong nhà** có API kiểu OpenAI, khai trong `cau-hinh.json`.
-- Tuỳ chọn: **Antigravity CLI** (`agy`) cho các nhân viên dùng Gemini.
+Mở http://127.0.0.1:8200, dán mã trong tệp `mau/ma-vao.txt`, rồi gõ việc vào ô ở cuối trang. Tệp cấu hình là `mau/cau-hinh.json`, có sau khi chạy `lap`. Để làm việc thật cần **ít nhất một** trong các AI này:
+- **Claude Code** đã đăng nhập.
+- **Một AI chạy trong nhà** có API kiểu OpenAI, như Ollama hay vLLM.
+- **Antigravity CLI** (`agy`) đã đăng nhập, cho các mô hình Gemini.
+- **Nhà cung cấp khác** có API kiểu OpenAI.
 
-Mỗi việc tốn khoảng 7 lượt Claude trong gói của bạn. Nội dung việc và sổ được gửi tới các nhà cung cấp AI đó.
+Cách khai và cách giao mô hình cho từng người: [THEM-MO-HINH.md](THEM-MO-HINH.md). Quy định khi dùng và khi góp mã: [QUY-DINH.md](QUY-DINH.md).
+
+Mỗi việc tốn ít nhất 7 lượt gọi AI: 1 lượt chia việc, 4 lá phiếu, 1 lượt viết, 1 lượt soát. Bài bị trả lại thì tốn thêm. Nội dung việc và sổ được gửi tới các nhà cung cấp AI đó.
 
 ## Thư mục
 | Chỗ | Là gì |
@@ -52,18 +57,26 @@ Mỗi việc tốn khoảng 7 lượt Claude trong gói của bạn. Nội dung 
 | `giao-dien/` | Mã trang web để đọc. Phần dựng hình 3D không kèm ở đây; bản đã dựng nằm trong `mau/web` |
 
 ## Giới hạn, nói thật
-- Đây là bản để học, chưa ai kiểm định an toàn. Đừng giao dữ liệu nhạy cảm.
+- Đây là bản đầu, đang thử. **Chưa có người ngoài nhóm làm ra nó dùng thử**, và chưa ai kiểm định an toàn. Đừng giao dữ liệu nhạy cảm.
+- Bài thử của bản này đạt trên Windows 11. Bản liền trước (0.6.1) đạt trên Ubuntu 24.04 (ARM64), bản này chưa chạy lại ở đó. **Chưa thử trên macOS.** Chưa chạy liên tục nhiều ngày.
 - Nhật ký nối khối chỉ **phát hiện** việc sửa. Ai nắm trọn máy vẫn viết lại được cả chuỗi. Nó cũng không chứng minh điều được ghi là đúng.
 - Mọi bản dịch do AI viết, chưa có người bản ngữ hay học giả nào duyệt. Rất mong được góp ý, nhất là bản Pali.
 - Sách trắng có nói tới việc mở hồ sơ và loại agent vi phạm. **Phần đó chưa có trong mã.**
-- Antigravity CLI để mặc định thì đọc và ghi được mọi tệp trên máy. Mã ở đây chặn bằng luật `deny`, đã thử với bản 1.6.3 trên Windows. Bản khác thì bạn nên tự thử lại. Tìm kiếm trên mạng thì chưa chặn được.
+- Antigravity CLI để mặc định thì đọc và ghi được mọi tệp trên máy. Mã ở đây chặn bằng luật `deny`, đã thử với bản 1.6.3 trên Windows và 1.6.7 trên Linux. Bản khác thì bạn nên tự thử lại. Tìm kiếm trên mạng thì chưa chặn được.
 - Nhiều nhân viên dùng chung mô hình, nên 26 phiếu không phải 26 ý kiến độc lập.
 
 ## English
-- **What it is:** a 24/7 multi-agent runner in plain Python with no dependencies, a 3D web view, and an Obsidian-readable ledger.
+- **What it is:** a multi-agent runner meant to stay on (not yet tested over many days) in plain Python with no dependencies, a 3D web view, and an Obsidian-readable ledger.
 - **How it decides:** four board agents vote privately on each task, and the task runs only with unanimous consent. A separate reviewer checks the work, and a human approves it.
-- **What is fixed:** the precepts and the Root Part of the white paper are prepended to every model call and sealed by hash. The program refuses to run if a word changes.
+- **What is fixed:** the precepts and the Root Part of the white paper are prepended to every model call and sealed by hash. The program refuses to run if a word changes. This guards against accidents, not against someone who edits the code and the hash together.
 - **What is logged:** a hash-chained log whose genesis block is the white paper in ten versions. It detects edits; it is not a distributed ledger.
+- **What leaves your machine:** tasks and ledgers are sent to the AI providers you configure. Antigravity CLI can read and write any file by default; this code blocks that with `deny` rules, tested on versions 1.6.3 (Windows) and 1.6.7 (Linux), but web search stays open.
+- **What is tested:** this version passes its tests on Windows 11. The previous version (0.6.1) passed on Ubuntu 24.04 ARM64; this one has not been rerun there. Not tested on macOS. Nobody outside the team has tried it yet. Several agents share a model, so 26 votes are not 26 independent opinions.
 - **What is missing:** the Rattle core is written but has never been compiled or proved, removal of agents is described but not implemented, and no native speaker has reviewed the translations.
 
+**Getting started:** Python 3.10 or later and at least one AI (Claude Code, a local OpenAI-compatible server, Antigravity CLI, or any OpenAI-compatible provider). Run `lap`, then `mot-mo-hinh <model>` to give every agent the same model, `kiem` to test it, and `chay` to start. On Windows use `py` instead of `python3`. See [THEM-MO-HINH.md](THEM-MO-HINH.md).
+
 This is a learning project. It has not been security audited.
+
+## Giấy phép
+[MIT](LICENSE). Phần của bên khác: [THIRD-PARTY.md](THIRD-PARTY.md).

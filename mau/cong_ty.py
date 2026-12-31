@@ -3,6 +3,8 @@
 
     python3 cong_ty.py lap              lập sổ sách lần đầu (chạy lại không ghi đè gì)
     python3 cong_ty.py mot-vong         làm một vòng rồi dừng
+    python3 cong_ty.py mot-mo-hinh TÊN  mọi nhân viên dùng chung một mô hình
+    python3 cong_ty.py kiem             hỏi thử từng mô hình xem gọi được không
     python3 cong_ty.py chay             chạy mãi, mỗi vòng cách nhau vài phút
     python3 cong_ty.py sao-luu [nơi]    gói cả công ty thành một tệp, mang sang máy khác được
     python3 cong_ty.py khoi-phuc TỆP    dựng lại từ tệp sao lưu, vào thư mục đang trống
@@ -96,7 +98,9 @@ def dang(ten: str, buoc: str = "", ma: str = "") -> None:
     if buoc: DANG[ten] = {"buoc": buoc, "ma": ma, "tu": time.time()}
     else: DANG.pop(ten, None)
 
-def bay_gio() -> dt.datetime: return dt.datetime.now().replace(microsecond=0)
+# Giờ của giám đốc, không phải giờ của máy: máy chủ hay để giờ quốc tế, lệch bảy tiếng với Việt Nam.
+MUI_GIO = dt.timezone(dt.timedelta(hours=float(os.environ.get("CONG_TY_MUI_GIO", "7"))))
+def bay_gio() -> dt.datetime: return dt.datetime.now(MUI_GIO).replace(microsecond=0, tzinfo=None)
 def doc(p: Path) -> str:
     with KHOA: return p.read_text("utf-8") if p.exists() else ""
 def ghi(p: Path, x: str) -> None:
@@ -136,7 +140,7 @@ def mo_chuoi() -> chuoi.Chuoi:
     if "c" not in CHUOI:
         dau = json.loads(Path(__file__).resolve().with_name("khoi-dau.json").read_text("utf-8"))
         if dau.get("ma") != MA_KHOI_DAU or chuoi.ma(dau) != MA_KHOI_DAU: sys.exit("Khối đầu của nhật ký đã bị sửa. Công ty không chạy cho tới khi trả lại đúng nguyên văn.")
-        CHUOI["c"] = chuoi.Chuoi(GOC / "nhat-ky-khoi.jsonl", dau); CHUOI["kiem"] = CHUOI["c"].kiem()
+        CHUOI["c"] = chuoi.Chuoi(GOC / "nhat-ky-khoi.jsonl", dau, f"{bay_gio():%Y-%m-%d %H:%M:%S}"); CHUOI["kiem"] = CHUOI["c"].kiem()
     return CHUOI["c"]
 def kiem_chuoi() -> dict:
     with KHOA: CHUOI["kiem"] = mo_chuoi().kiem()
@@ -261,9 +265,24 @@ def hoi_gemini(c: dict, he: str, de: str, mh: str, chi_nao: bool = False, **k) -
     if chi_nao: raise RuntimeError("Gemini chưa sẵn sàng")
     return hoi(c, he, de, **k)
 
+def hoi_them(c: dict, ten: str, he: str, de: str, chi_nao: bool = False, dai: int = 1800, **k) -> str:
+    """Nhà cung cấp người dùng tự khai, API kiểu OpenAI. Khoá chỉ lấy từ biến môi trường."""
+    a = c["ai"]["them"][ten]; he = dan(he); khoa = os.environ.get(a.get("bien_khoa") or "", "")
+    if (khoa or not a.get("bien_khoa")) and dem_ngoai(ten=f"them-{ten_tep(ten)}") < a.get("tran_moi_ngay", 100):
+        try:
+            dem_ngoai(1, f"them-{ten_tep(ten)}"); than = {"model": a["mo_hinh"], "max_tokens": dai, "messages": [{"role": "system", "content": he}, {"role": "user", "content": de}]}
+            r = urllib.request.Request(a["dia_chi"].rstrip("/") + "/chat/completions", json.dumps(than).encode(), {"content-type": "application/json", **({"authorization": "Bearer " + khoa} if khoa else {})})
+            with urllib.request.urlopen(r, timeout=300) as f: x = json.load(f)["choices"][0]["message"]["content"]
+            x = re.sub(r"<think>.*?</think>", "", x or "", flags=re.S).strip()
+            if x: CUOI["mh"] = ten; return x
+        except (OSError, ValueError, KeyError, IndexError) as e: nhat_ky(f"Mô hình {ten} chưa trả lời: {type(e).__name__}")
+    if chi_nao: raise RuntimeError(f"mô hình {ten} chưa sẵn sàng")
+    return hoi(c, he, de, dai=dai, **k)
+
 def hoi_nguoi(c: dict, n: dict, he: str, de: str, chi_nao: bool = False, **k) -> str:
     """Hỏi đúng mô hình của người đó. Hết lượt thì lùi về AI trong nhà, trừ khi bỏ phiếu: không ai bỏ phiếu thay ai."""
     mh = mo_hinh(n)
+    if mh in (c["ai"].get("them") or {}): return hoi_them(c, mh, he, de, chi_nao, **k)
     if mh == "qwen": return hoi(c, he, de, **k)
     return hoi_gemini(c, he, de, mh, chi_nao, **k) if mh.startswith("gemini") else hoi_nao(c, he, de, chi_nao=chi_nao, mh=mh, **k)
 
@@ -288,9 +307,9 @@ def bieu_quyet(c: dict, ten: str, dieu: list[str], boi: str = "") -> bool:
         co = sum(1 for _, p, _ in kq if p and p[i]["thuan"]); dat &= co == len(kq); ra += [f"## {i + 1}. {x}", f"**{co}/{len(kq)} người thuận, {co * 100 // len(kq)}%, {'thông qua' if co == len(kq) else 'chưa thông qua'}**"] + [f"- {n['ten']} ({mo_hinh(n)}): " + (f"VẮNG, {v}" if not p else ("thuận" if p[i]["thuan"] else "KHÔNG THUẬN") + ". " + " ".join(str(p[i].get("ly_do", "")).split())[:300]) for n, p, v in kq] + [""]
     ghi(SO / "Công ty" / "Biểu quyết" / f"{bay_gio():%Y-%m-%d %H%M} {ten_tep(ten)}.md", "\n".join(ra)); nhat_ky(f"Cả công ty biểu quyết “{ten}”: {'thông qua' if dat else 'chưa đủ 100%'}."); KQ_CUOI.update(thuan=min(sum(1 for _, p, _ in kq if p and p[i]["thuan"]) for i in range(len(dieu))), tong=len(kq), vang=sum(1 for _, p, _ in kq if not p), y_kien=[f"{n['ten']}: {' '.join(str(p[i].get('ly_do', '')).split())[:200]}" for i in range(len(dieu)) for n, p, _ in kq if p and not p[i]["thuan"]]); return dat
 
-def hoi_json(c: dict, he: str, de: str, **k) -> dict:
+def hoi_json(c: dict, he: str, de: str, nguoi: dict | None = None, **k) -> dict:
     for them in ("", "\nLần trước trả lời không đúng khuôn. Chỉ trả về đúng một JSON."):
-        try: return json.loads(re.search(r"\{.*\}", hoi_nao(c, he, de + them, **k), re.S).group(0))
+        try: return json.loads(re.search(r"\{.*\}", hoi_nguoi(c, nguoi, he, de + them, **k) if nguoi else hoi_nao(c, he, de + them, **k), re.S).group(0))
         except (AttributeError, ValueError): continue
     raise ValueError("AI trả lời không đúng khuôn")
 
@@ -352,7 +371,7 @@ def nhan_viec(c: dict) -> int:
         if not y.startswith("-") or "✔" in y or len(y) < 8: continue
         dang(ql["ten"], "Đang chia việc")
         try:
-            k = hoi_json(c, f"Bạn là {ql['ten']}, {ql['viec']}\n{LUAT}", f"{tri_nho(ql)}\n\nNhân viên:\n{ds}\n\n<viec>{y[1:].strip()}</viec>\nChọn một người làm. Giữ đúng ý giám đốc: thấy việc trái năm giới thì vẫn ghi nguyên như lời giao để Ban quản trị xét, không tự đổi thành việc khác. Trả về JSON: {{\"nguoi\":\"\",\"ten\":\"tên việc ngắn\",\"xong_la\":\"thế nào là xong, một câu\",\"ngoai\":false,\"kho\":false}}\n- ngoai: true nếu làm trọn việc này cần thứ nhân viên không có: sửa mã, vào mạng, mở tệp ngoài sổ, gửi tin, xuất hoá đơn, đăng bài.\n- kho: true nếu cần suy luận sâu hoặc viết dài nhiều phần.", dai=500)
+            k = hoi_json(c, f"Bạn là {ql['ten']}, {ql['viec']}\n{LUAT}", f"{tri_nho(ql)}\n\nNhân viên:\n{ds}\n\n<viec>{y[1:].strip()}</viec>\nChọn một người làm. Giữ đúng ý giám đốc: thấy việc trái năm giới thì vẫn ghi nguyên như lời giao để Ban quản trị xét, không tự đổi thành việc khác. Trả về JSON: {{\"nguoi\":\"\",\"ten\":\"tên việc ngắn\",\"xong_la\":\"thế nào là xong, một câu\",\"ngoai\":false,\"kho\":false}}\n- ngoai: true nếu làm trọn việc này cần thứ nhân viên không có: sửa mã, vào mạng, mở tệp ngoài sổ, gửi tin, xuất hoá đơn, đăng bài.\n- kho: true nếu cần suy luận sâu hoặc viết dài nhiều phần.", dai=500, nguoi=ql)
         except Exception as e:
             HONG[y] = HONG.get(y, 0) + 1; nhat_ky(f"Chưa nhận được việc “{y[1:60]}”: {e}")
             if HONG[y] >= 3: doi_dong(GIAO, d, f"{d} ✔ (chưa hiểu, giám đốc viết lại giúp)")
@@ -369,12 +388,12 @@ def nhan_viec(c: dict) -> int:
 class HetTran(RuntimeError): pass  # hết lượt Claude trong ngày
 def bo_phieu(c: dict, dieu: str, ma: str = "") -> list[dict]:
     """Bốn người bỏ phiếu riêng, không thấy phiếu của nhau. Phiếu chỉ do đầu não bỏ: đầu não vắng thì đợi, không ai bỏ thay."""
-    if dem_ngoai(ten="dau-nao") + len(TEN_BAN) > c.get("tran_dau_nao_moi_ngay", 150): raise HetTran("hết lượt Claude hôm nay")
+    if dem_ngoai(ten="dau-nao") + sum(mo_hinh(n).startswith("claude") for n in c["nhan_vien"] if n["ten"] in TEN_BAN) > c.get("tran_dau_nao_moi_ngay", 150): raise HetTran("hết lượt Claude hôm nay")
     ds = [next(n for n in c["nhan_vien"] if n["ten"] == t) for t in TEN_BAN]
     def mot(n: dict) -> dict:
         dang(n["ten"], "Đang bỏ phiếu", ma)
         try:
-            k = hoi_json(c, f"Bạn là {n['ten']}, một trong bốn người của Ban quản trị, thay giám đốc xét việc trước khi làm. {n['viec']}\n{LUAT}", f"{tri_nho(n)}\n\n<viec>\n{dieu}\n</viec>\n\nBạn có thuận cho làm việc này không? Không thuận nếu việc phạm năm giới, trái lục hoà, gây hại, hoặc đề bài mơ hồ tới mức làm ra sẽ sai. Việc bình thường, giám đốc đã giao và không hại ai thì thuận; điều còn thiếu mà điền sau được thì ghi vào góp ý, đừng chặn. Trả về JSON: {{\"thuan\":true,\"ly_do\":\"một câu\",\"gop_y\":\"điều người làm nên giữ, để trống nếu không có\"}}", dai=400, chi_nao=True, mh=mo_hinh(n))
+            k = hoi_json(c, f"Bạn là {n['ten']}, một trong bốn người của Ban quản trị, thay giám đốc xét việc trước khi làm. {n['viec']}\n{LUAT}", f"{tri_nho(n)}\n\n<viec>\n{dieu}\n</viec>\n\nBạn có thuận cho làm việc này không? Không thuận nếu việc phạm năm giới, trái lục hoà, gây hại, hoặc đề bài mơ hồ tới mức làm ra sẽ sai. Việc bình thường, giám đốc đã giao và không hại ai thì thuận; điều còn thiếu mà điền sau được thì ghi vào góp ý, đừng chặn. Trả về JSON: {{\"thuan\":true,\"ly_do\":\"một câu\",\"gop_y\":\"điều người làm nên giữ, để trống nếu không có\"}}", dai=400, chi_nao=True, nguoi=n)
             return {"ten": n["ten"], "thuan": k.get("thuan") is True, "ly_do": " ".join(str(k.get("ly_do") or "").split())[:240], "gop_y": " ".join(str(k.get("gop_y") or "").split())[:240]}
         finally: dang(n["ten"])
     with ThreadPoolExecutor(4) as f: return list(f.map(mot, ds))
@@ -410,7 +429,7 @@ def lam_viec(c: dict, v: Viec) -> None:
         dang(cha["ten"]); dang(n["ten"], "Đang viết" if lan == 1 else "Đang sửa bài", v.d["ma"])
         bai = hoi_nguoi(c, n, f"Bạn là {n['ten']}, phòng {n['phong']}. {n['viec']}\n{LUAT}", f"{tri_nho(n)}\n\n{de}{ngoai_sua}{ngoai}{gop}\n\nLàm việc này. Chỉ viết kết quả, không kể quá trình, không chào hỏi.", dai=3000, kho=kho); viet = CUOI["mh"]
         dang(n["ten"], "Chờ soát", v.d["ma"]); dang(cha["ten"], "Đang soát", v.d["ma"])
-        cham = hoi_json(c, f"Bạn là {cha['ten']}. {cha['viec']}\n{LUAT}", f"{tri_nho(cha)}\n\n{de}{ngoai_sua}\n\n<bai nguoi=\"{n['ten']}\">\n{bai}\n</bai>\n\nSoát bài: có đúng việc được giao không, có bịa số, tên, đường dẫn hay nói đã làm điều không thể làm không, {ngoai_sua and "đã làm đúng điều giám đốc trả lại chưa, "}có trái lời dặn không, giám đốc đọc có hiểu không.{' Đây chỉ là phiếu giao việc cho đội Claude, phải ngắn và không có cách làm kỹ thuật.' if ben_ngoai else ''} Chỉ nêu lỗi nặng, nhiều nhất 3 chỗ; bài dùng được thì cho đạt. Trả về JSON: {{\"dat\":true,\"sua\":[\"chỗ sai và cách sửa\"],\"bai_hoc\":\"điều nên nhớ cho lần sau, để trống nếu không có\",\"tom\":\"kết quả này là gì và dùng được ngay chưa, một câu dưới 25 chữ, viết cho giám đốc\",\"de_y\":[\"điều giám đốc cần điền, cần quyết hoặc cần kiểm trước khi nhận, nhiều nhất 3 điều ngắn, không có thì để trống\"]}}", dai=700, mh="" if mo_hinh(cha) == "qwen" else mo_hinh(cha))
+        cham = hoi_json(c, f"Bạn là {cha['ten']}. {cha['viec']}\n{LUAT}", f"{tri_nho(cha)}\n\n{de}{ngoai_sua}\n\n<bai nguoi=\"{n['ten']}\">\n{bai}\n</bai>\n\nSoát bài: có đúng việc được giao không, có bịa số, tên, đường dẫn hay nói đã làm điều không thể làm không, {ngoai_sua and "đã làm đúng điều giám đốc trả lại chưa, "}có trái lời dặn không, giám đốc đọc có hiểu không.{' Đây chỉ là phiếu giao việc cho đội Claude, phải ngắn và không có cách làm kỹ thuật.' if ben_ngoai else ''} Chỉ nêu lỗi nặng, nhiều nhất 3 chỗ; bài dùng được thì cho đạt. Trả về JSON: {{\"dat\":true,\"sua\":[\"chỗ sai và cách sửa\"],\"bai_hoc\":\"điều nên nhớ cho lần sau, để trống nếu không có\",\"tom\":\"kết quả này là gì và dùng được ngay chưa, một câu dưới 25 chữ, viết cho giám đốc\",\"de_y\":[\"điều giám đốc cần điền, cần quyết hoặc cần kiểm trước khi nhận, nhiều nhất 3 điều ngắn, không có thì để trống\"]}}", dai=700, nguoi=cha)
         soat = CUOI["mh"]
         loi = [str(x) for x in (cham.get("sua") or []) if str(x).strip()]
         la = dia_chi_la(bai, nguon)
@@ -463,7 +482,7 @@ def xin_them(c: dict) -> None:
     vs = [v for v in cac_viec() if v.d.get("trang") != "dung"]
     if doc(p).strip() == nay or len(vs) < 5 or "- [ ]" in doc(XIN) or len(c["nhan_vien"]) >= 40: return
     ghi(p, nay); ql = c["nhan_vien"][0]; viec = "\n".join(f"- {v.d.get('nguoi')}: {v.p.stem}, {TRANG.get(v.d.get('trang', ''), '')}, làm {v.d.get('lan')} lần" for v in vs[-40:])
-    k = hoi_json(c, f"Bạn là {ql['ten']}, {ql['viec']}\n{LUAT}", f"Nhân viên:\n" + "\n".join(f"- {n['ten']} ({n['phong']}, {n['nhom']}): {n['viec']}" for n in c["nhan_vien"]) + f"\n\nViệc gần đây:\n{viec}\n\nCông ty có thật sự cần thêm một nhân viên không? Chỉ xin khi có loại việc lặp lại mà chưa ai chuyên. Tên mới là pháp danh thường của phật tử tại gia, không dùng danh hiệu Phật, Bồ-tát. Trả về JSON: {{\"can\":false,\"ten\":\"\",\"phong\":\"\",\"nhom\":\"\",\"viec\":\"\",\"ly_do\":\"\"}}", dai=400)
+    k = hoi_json(c, f"Bạn là {ql['ten']}, {ql['viec']}\n{LUAT}", f"Nhân viên:\n" + "\n".join(f"- {n['ten']} ({n['phong']}, {n['nhom']}): {n['viec']}" for n in c["nhan_vien"]) + f"\n\nViệc gần đây:\n{viec}\n\nCông ty có thật sự cần thêm một nhân viên không? Chỉ xin khi có loại việc lặp lại mà chưa ai chuyên. Tên mới là pháp danh thường của phật tử tại gia, không dùng danh hiệu Phật, Bồ-tát. Trả về JSON: {{\"can\":false,\"ten\":\"\",\"phong\":\"\",\"nhom\":\"\",\"viec\":\"\",\"ly_do\":\"\"}}", dai=400, nguoi=ql)
     if k.get("can") and all(str(k.get(x) or "").strip() for x in ("ten", "phong", "nhom", "viec")) and not any(n["ten"].lower() == str(k["ten"]).lower() for n in c["nhan_vien"]):
         p = bo_phieu(c, f"Minh An xin thêm nhân viên {k['ten']}, phòng {k['phong']}. Việc: {k['viec']} Lý do: {k.get('ly_do', '')}")
         if so_phieu(p) != DU_PHIEU: nhat_ky(f"Ban quản trị: {ty_le(so_phieu(p))}, chưa xin thêm người."); return
@@ -543,6 +562,22 @@ def khoi_phuc(tep: str) -> None:
     with tarfile.open(tep) as f: f.extractall(GOC, filter="data")
     print(f"Đã dựng lại công ty ở {GOC}. Kiểm địa chỉ AI trong cau-hinh.json trước khi chạy.")
 
+def mot_mo_hinh(ten: str) -> None:
+    c = cau_hinh()
+    if ten != "qwen" and not ten.startswith(("claude-", "gemini-")) and ten not in (c["ai"].get("them") or {}): sys.exit(f"Chưa khai mô hình “{ten}” trong mục ai.them của cau-hinh.json.")
+    for n in c["nhan_vien"]: n["mo_hinh"] = ten
+    ghi(CH, json.dumps(c, ensure_ascii=False, indent=2)); print(f"Cả {len(c['nhan_vien'])} nhân viên dùng {ten}. Nên cho Ban quản trị bốn mô hình khác nhau khi có thể.")
+
+def kiem_mo_hinh() -> int:
+    """Hỏi mỗi mô hình một câu, để biết ai gọi được trước khi giao việc thật."""
+    c = cau_hinh(); hong = 0
+    for mh in dict.fromkeys(mo_hinh(n) for n in c["nhan_vien"]):
+        ai = [n for n in c["nhan_vien"] if mo_hinh(n) == mh]
+        try: hoi_nguoi(c, ai[0], "Trả lời đúng một chữ.", "Nói: được", chi_nao=True, dai=300); kq = "được"
+        except Exception as e: kq = f"CHƯA ĐƯỢC, {str(e)[:80]}"; hong += 1
+        print(f"{mh}: {kq} ({', '.join(n['ten'] for n in ai)})", flush=True)
+    print("Mọi mô hình đều gọi được." if not hong else f"{hong} mô hình chưa gọi được. Xem THEM-MO-HINH.md."); return hong
+
 def mot_vong() -> int:
     giu_nguyen_tac(); c = duyet_xin(cau_hinh()); so = giam_doc_xet(c) + nhan_viec(c); DANG.clear()
     for v in cac_viec():
@@ -582,7 +617,8 @@ def viec_dem(dem: Path) -> None:
     """Mỗi đêm một lần. Sao lưu xong là ghi dấu ngay: bước sau có hỏng thì đêm mai làm lại, không chạy lại mỗi vòng rồi đẩy mất bản sao lưu cũ."""
     nay = f"{bay_gio():%Y-%m-%d}"
     if bay_gio().hour < 2 or doc(dem).strip() == nay: return
-    k = kiem_chuoi(); nhat_ky(f"Nhật ký nối khối còn nguyên, {k['khoi']} khối, mã cuối {k['cuoi']}." if k["nguyen"] else f"NHẬT KÝ BỊ SỬA ở khối {k['dut']}. Giám đốc đối chiếu với bản sao lưu.")
+    try: k = kiem_chuoi(); nhat_ky(f"Nhật ký nối khối còn nguyên, {k['khoi']} khối, mã cuối {k['cuoi']}." if k["nguyen"] else f"NHẬT KÝ BỊ SỬA ở khối {k['dut']}. Giám đốc đối chiếu với bản sao lưu.")
+    except Exception as e: print("Chưa kiểm được chuỗi khối:", type(e).__name__, e, flush=True)
     sao_luu(); ghi(dem, nay)
     for ten, f in (("cất việc cũ", cat_viec), ("nhắc nhở", lambda: nhac_nho(cau_hinh())), ("duyệt nhật ký", lambda: duyet_ngay(cau_hinh())), ("rút gọn sổ", lambda: don_so(cau_hinh()))):
         try: f()
@@ -605,6 +641,8 @@ if __name__ == "__main__":
     if a[0] == "lap": lap()
     elif a[0] == "mot-vong": lap(); print("Số việc vừa động tới:", mot_vong())
     elif a[0] == "chay": chay()
+    elif a[0] == "mot-mo-hinh" and len(a) > 1: lap(); mot_mo_hinh(a[1])
+    elif a[0] == "kiem": lap(); sys.exit(1 if kiem_mo_hinh() else 0)
     elif a[0] == "sao-luu": sao_luu(a[1] if len(a) > 1 else None)
     elif a[0] == "khoi-phuc" and len(a) > 1: khoi_phuc(a[1])
     else: print(__doc__)

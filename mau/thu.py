@@ -70,6 +70,26 @@ if goc_k.exists():
 from concurrent.futures import ThreadPoolExecutor as TP0
 with TP0(8) as g0: list(g0.map(lambda i: m.nhat_ky(f"khối thử {i}"), range(60)))
 assert m.kiem_chuoi()["nguyen"]; tc = m.GOC / "nhat-ky-khoi.jsonl"; cu_c = tc.read_text("utf-8"); tc.write_text(cu_c.replace("khối thử 7\"", "khối thử 70\""), "utf-8", newline="\n"); assert not m.kiem_chuoi()["nguyen"]; tc.write_text(cu_c, "utf-8", newline="\n"); assert m.kiem_chuoi()["nguyen"]
+# Mất điện giữa lúc ghi: cụt giữa chữ tiếng Việt, cụt giữa chữ thường, có đuôi NUL, thiếu dấu xuống dòng đều mở lại được và chuỗi vẫn nguyên. Hỏng ở giữa thì không vá.
+kd0 = json.loads(m.doc(pathlib.Path(__file__).with_name("khoi-dau.json"))); tk = m.GOC / "thu-cut.jsonl"; dong_v = m.chuoi.dong(m.chuoi.tao(3, "t", "nhat-ky", "việc đã xong", "x")).encode()
+for ten, duoi, them_k in (("giữa chữ Việt", dong_v[:dong_v.index("ệ".encode()) + 1], 1), ("giữa chữ thường", dong_v[:20], 1), ("NUL", b"\0" * 64, 1), ("không có gì", b"", 0)):
+    tk.unlink(missing_ok=True); ck = m.chuoi.Chuoi(tk, kd0); ck.them("t", "nhat-ky", "một"); ck.them("t", "nhat-ky", "hai"); tk.write_bytes(tk.read_bytes() + duoi); ck = m.chuoi.Chuoi(tk, kd0, "t"); r = ck.kiem(); assert r["nguyen"] and r["khoi"] == 3 + them_k, (ten, r); assert not them_k or ck._cuoi()["loai"] == "mat-dien"; ck.them("t", "nhat-ky", "ba"); assert ck.kiem()["nguyen"]
+tk.write_bytes(tk.read_bytes()[:-1]); ck = m.chuoi.Chuoi(tk, kd0, "t"); so_k = ck.kiem()["khoi"]; ck.them("t", "nhat-ky", "bốn"); assert ck.kiem() == {**ck.kiem(), "nguyen": True, "khoi": so_k + 1}
+b0 = tk.read_bytes().split(b"\n"); b0[1] = b0[1][:30]; tk.write_bytes(b"\n".join(b0)); ck = m.chuoi.Chuoi(tk, kd0, "t"); assert ck.kiem() == {"nguyen": False, "khoi": 1, "dut": 1}
+# Hai chương trình cùng ghi một chuỗi: không đứt, không mất khối nào.
+import subprocess as SP, sys as SY; tk.unlink(); m.chuoi.Chuoi(tk, kd0); ma_con = "import sys, json, pathlib; sys.path.insert(0, sys.argv[1]); import chuoi; c = chuoi.Chuoi(pathlib.Path(sys.argv[2]), json.loads(pathlib.Path(sys.argv[1], 'khoi-dau.json').read_text('utf-8'))); [c.them('t', 'nhat-ky', f'{sys.argv[3]} {i}') for i in range(40)]"
+con = [SP.Popen([SY.executable, "-c", ma_con, str(pathlib.Path(__file__).resolve().parent), str(tk), t]) for t in ("A", "B", "C")]; assert [x.wait() for x in con] == [0, 0, 0]; r = m.chuoi.Chuoi(tk, kd0).kiem(); assert r["nguyen"] and r["khoi"] == 121, r
+# Giờ Việt Nam, dù máy để giờ nào.
+import datetime as D2; assert abs((m.bay_gio() - D2.datetime.now(D2.timezone.utc).replace(tzinfo=None)).total_seconds() - 7 * 3600) < 5
+# Nhà cung cấp tự khai: khoá lấy từ biến môi trường, thiếu khoá thì không gọi, và nguyên tắc vẫn đứng đầu.
+import http.server as HS, threading as TH; nhan = []
+class H3(HS.BaseHTTPRequestHandler):
+    def do_POST(s): b = json.loads(s.rfile.read(int(s.headers["content-length"]))); nhan.append((s.headers.get("authorization"), b)); o = json.dumps({"choices": [{"message": {"content": "chào"}}]}).encode(); s.send_response(200); s.send_header("content-length", str(len(o))); s.end_headers(); s.wfile.write(o)
+    def log_message(s, *a): pass
+h3 = HS.HTTPServer(("127.0.0.1", 0), H3); TH.Thread(target=h3.serve_forever, daemon=True).start(); c["ai"]["them"] = {"moi": {"dia_chi": f"http://127.0.0.1:{h3.server_port}/v1", "mo_hinh": "xyz", "bien_khoa": "KHOA_THU_MOI"}}; nm = {"ten": "Người mới", "mo_hinh": "moi"}
+try: m.hoi_nguoi(c, nm, "a", "b", chi_nao=True); raise AssertionError("thiếu khoá mà vẫn gọi")
+except RuntimeError: assert not nhan
+os.environ["KHOA_THU_MOI"] = "bi-mat-2"; assert m.hoi_nguoi(c, nm, "a", "b", chi_nao=True) == "chào" and nhan[0][0] == "Bearer bi-mat-2" and nhan[0][1]["model"] == "xyz" and nhan[0][1]["messages"][0]["content"].startswith("NĂM GIỚI") and "bi-mat-2" not in m.doc(m.CH); del c["ai"]["them"]; h3.shutdown()
 # Duyệt nhật ký mỗi ngày: hỏi đúng một lần, đủ 100% mới ghi khối duyệt, chuỗi vẫn nguyên.
 import datetime as D1; gio1 = m.bay_gio; hom = m.SO / "Công ty" / "Nhật ký" / "2027-02-01.md"; m.ghi(hom, "# Nhật ký\n- 08:00 Giao V-0001"); m.bay_gio = lambda: D1.datetime(2027, 2, 2, 3, 0); that = m.hoi_nguoi; lan_hoi = []; Z = {}
 def nguoi2(c, n, he, de, **k): lan_hoi.append(n["ten"]); return json.dumps({"phieu": [{"so": 1, "thuan": Z.get(n["ten"], True), "ly_do": "thấy thiếu"}]})
