@@ -70,7 +70,9 @@ def main() -> int:
             try:
                 k.sendall(b)
                 if them:
-                    while b"\r\n\r\n" not in ra: ra += k.recv(4096)
+                    while b"\r\n\r\n" not in ra:
+                        if not (x := k.recv(4096)): return ra  # cửa đóng trước khi trả lời thì thôi, không hỏi mãi
+                        ra += x
                     k.sendall(them); k.shutdown(socket.SHUT_WR)
                 while x := k.recv(65536): ra += x
             except OSError: pass

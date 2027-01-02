@@ -82,7 +82,7 @@ def main() -> int:
         mau[0] += 1; d = tam / f"ct{mau[0]}"; m = MayChu(chay, d); may.append(m); g = lambda x, t=None: m.goi(x, t, GD)
         g("/api/lap", {"nguoi": LAP[1]}); [g("/api/tran", {"ten": a, "tran": b}) for a, b in tran]
         if mo_ngay: g("/api/ngay", {"ngay": HOM_NAY})
-        (d / "ma-tho.txt").write_text(THO + "\n"); (d / "tho.json").write_text(json.dumps({"loi": f"http://127.0.0.1:{m.cong}", "so": "so-nho", "ten_may": "Máy thử", "trong_nha": {"dia_chi": ai.goc + "/v1", "mo_hinh": "qwen"}, "claude": [sys.executable, str(gia)], "agy": [sys.executable, str(gia)], "mo_hinh": {"Minh An": "claude-a", "Kosalla": "claude-b", "Diệu Âm": "gemini-c", "Trí Quang": "claude-d", "Chánh Trực": "claude-e", "Huệ Minh": "claude-f"}, "nghi_viec_giay": 0, "doi_giay": 0, **them}, ensure_ascii=False), "utf-8")
+        (d / "ma-tho.txt").write_text(THO + "\n"); (d / "tho.json").write_text(json.dumps({"loi": f"http://127.0.0.1:{m.cong}", "so": "so-nho", "ten_may": "Máy thử", "trong_nha": {"dia_chi": ai.goc + "/v1", "mo_hinh": "qwen"}, "claude": [sys.executable, str(gia)], "agy": [sys.executable, str(gia)], "mo_hinh": {"Minh An": "claude-a", "Kosalla": "claude-b", "Diệu Âm": "gemini-c", "Trí Quang": "claude-d", "Chánh Trực": "claude-e", "Huệ Minh": "claude-f"}, "nghi_viec_giay": 0, "doi_giay": 0, "dia_con": 0, **them}, ensure_ascii=False), "utf-8")
         ai.hoi.clear(); ai.dap = ai.thuong; t = tho.Tho(d); return m, g, t
     def viec(g, noi="viết lời chào khách"): return g("/api/giao", {"noi": noi})[1]["ma"]
     def trang(g, ma): return g(f"/api/viec/{ma}")[1]["trang"]

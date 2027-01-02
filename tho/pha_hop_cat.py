@@ -33,7 +33,9 @@ def mot(y: tuple[str, str, str]) -> tuple[str, bool, str]:
     if a and goc.count(a) != 1: return ten, True, f"mẫu khớp {goc.count(a)} chỗ, phải viết lại"
     with tempfile.TemporaryDirectory(prefix="pha-thu-hop-", ignore_cleanup_errors=True) as t:
         (Path(t) / "hop_cat.py").write_text(goc.replace(a, b) if a else goc, "utf-8")
-        r = subprocess.run([sys.executable, "-X", "utf8", str(GOC / "thu_hop_cat.py")], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "THO_THU": t}); cuoi = (r.stdout.strip() or r.stderr.strip() or "?").splitlines()[-1][:110]
+        try: r = subprocess.run([sys.executable, "-X", "utf8", str(GOC / "thu_hop_cat.py")], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "THO_THU": t}, timeout=240)
+        except subprocess.TimeoutExpired: return ten, True, "treo quá 240 giây, chưa kết luận được"
+        cuoi = (r.stdout.strip() or r.stderr.strip() or "?").splitlines()[-1][:110]
         return ten, r.returncode == 0, cuoi
 
 

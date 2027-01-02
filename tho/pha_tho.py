@@ -124,9 +124,10 @@ def main() -> int:
     def mot(i: int) -> str:
         ten, cu, moi = PHA[i] if i >= 0 else ("đối chứng, không đổi gì", goc, goc)
         if goc.count(cu) != 1: return f"LỌT      {i + 1} {ten} → mẫu khớp {goc.count(cu)} chỗ, phải viết lại"
-        d = tam / f"b{i}"; d.mkdir(); (d / "tho.py").write_text(goc.replace(cu, moi), "utf-8"); shutil.copy(GOC / "hop_cat.py", d)
+        d = tam / f"b{i}"; d.mkdir(exist_ok=True); (d / "tho.py").write_text(goc.replace(cu, moi), "utf-8"); shutil.copy(GOC / "hop_cat.py", d)
         for _ in range(2):
-            r = subprocess.run([sys.executable, "-X", "utf8", str(GOC / "thu_tho.py"), str(chay)], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "THO_THU": str(d)}, timeout=600); cuoi = r.stdout.strip().split("\n")[-1]
+            # Mỗi lần chạy một chỗ tạm riêng, xong là xoá: rác đầy đĩa thì bài thử sập và mọi bản phá đều tưởng là bị bắt.
+            rac = tempfile.mkdtemp(prefix="pt-"); r = subprocess.run([sys.executable, "-X", "utf8", str(GOC / "thu_tho.py"), str(chay)], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "THO_THU": str(d), **dict.fromkeys(("TEMP", "TMP", "TMPDIR"), rac)}, timeout=600); shutil.rmtree(rac, ignore_errors=True); cuoi = r.stdout.strip().split("\n")[-1]
             if cuoi.startswith(("ĐẠT", "HỎNG")): c = cuoi[:60]; break
             # Bài thử sập giữa chừng thì chạy lại một lần: sập cả hai lần mới là bắt được, kẻo lỗi chập chờn tính thành bắt được.
             c = f"sập ở dòng {(re.findall(r'thu_tho.py., line (.*?),', r.stderr) or ['?'])[-1]}: {(r.stderr.strip().splitlines() or ['?'])[-1][:60]}"; print(f"  {ten}: {c}", file=sys.stderr, flush=True)
@@ -134,6 +135,7 @@ def main() -> int:
         return f"{'BẮT ĐƯỢC' if r.returncode else 'LỌT     '} {i + 1} {ten} → {c}"
     chi = {int(x) - 1 for x in sys.argv[3].split(",")} if len(sys.argv) > 3 else range(len(PHA))
     with ThreadPoolExecutor(4) as f: kq = list(f.map(mot, [-1, *chi]))
+    kq.append(mot(-2))  # đối chứng lần nữa ở cuối, phòng máy hỏng giữa chừng
     print("\n".join(kq)); lot = sum(x.startswith("LỌT") for x in kq); print("ĐẠT" if not lot else f"KHÔNG ĐẠT: {lot} bản lọt"); return 1 if lot else 0
 
 
