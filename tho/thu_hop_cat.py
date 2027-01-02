@@ -126,6 +126,11 @@ def main() -> int:
     # Kho git để lại thì cấu hình của nó chạy được lệnh, kể cả khi nằm sâu, là tệp, hay viết hoa.
     c = tam / "dan-git"; (c / ".git").mkdir(parents=True); (c / ".git" / "config").write_text("x"); (c / "a" / "b").mkdir(parents=True); (c / "a" / "b" / ".GIT").write_text("gitdir: ../../kho"); h.don_cau_hinh(c)
     bang("dọn kho git", sorted(p.relative_to(c).as_posix() for p in c.rglob("*") if p.is_file()), ["a/b/cu-1-GIT", "cu-1-git/config"]); g = h.bien(""); bang("git không nhận lệnh cài sẵn", {g[f"GIT_CONFIG_KEY_{i}"]: g[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(g["GIT_CONFIG_COUNT"]))}, {"safe.bareRepository": "explicit", "core.fsmonitor": "false", "core.hooksPath": "/dev/null"})
+    if git := h.tim("git"):
+        # Bộ lọc cài sẵn trong kho: git thường thì chạy nó, git với biến của hộp thì không.
+        kho = tam / "kho-loc"; kho.mkdir(); dau = kho / "da-chay"; chay = lambda *a, **m: subprocess.run([git, *a], cwd=kho, capture_output=True, env={**os.environ, **m}).returncode; (kho / "a.txt").write_text("mot"); chay("init", "-q"); chay("config", "user.name", "x"); chay("config", "user.email", "x@example.com"); chay("add", "a.txt"); chay("commit", "-qm", "x")
+        (kho / ".gitattributes").write_text("*.txt filter=k\n"); chay("config", "filter.k.clean", f"echo x > '{dau.as_posix()}'; cat"); (kho / "a.txt").write_text("hai"); ra = [(chay("status", **m) == 0, dau.exists(), dau.unlink(missing_ok=True))[:2] for m in ({}, h.GIT)]
+        bang("bộ lọc trong kho git", ra, [(True, True), (False, False)])
     # Không đọc được một thư mục thì báo, không lặng lẽ bỏ qua.
     that = os.scandir
     def dut(p=".", *a):

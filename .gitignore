@@ -1,7 +1,13 @@
 so/
-ma-vao.txt
-ma-tho.txt
-ma-claude.txt
+ma-*.txt
+tho.json
+web.json
+nhat-ky-mang/
+viec/
+*.env
+.env*
+*.pem
+*.key
 bazel-*
 cau-hinh.json
 dem-*

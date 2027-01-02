@@ -54,7 +54,8 @@ def lenh(cong_cu: str, tham_so: list[str], thu_muc: Path, cua: Path) -> list[str
             "--proc", "/proc", "--dev", "/dev", "--size", str(LON_NHAT), "--tmpfs", "/tmp", "--size", str(LON_NHAT), "--tmpfs", NHA, "--ro-bind", str(cong_cu), f"{CONG_CU}/{Path(cong_cu).name}", "--bind", str(thu_muc), VIEC, "--ro-bind", str(cua), O_CUA,
             "--chdir", VIEC, "/bin/sh", "-c", MO, f"{CONG_CU}/{Path(cong_cu).name}", *tham_so]
 # Cấu hình git chạy được lệnh. Claude có thể tự gọi git trong thư mục của việc, nên tắt những chỗ đó, và không nhận kho git trần giấu trong tệp thường.
-GIT = {"GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_0": "safe.bareRepository", "GIT_CONFIG_VALUE_0": "explicit", "GIT_CONFIG_KEY_1": "core.fsmonitor", "GIT_CONFIG_VALUE_1": "false", "GIT_CONFIG_KEY_2": "core.hooksPath", "GIT_CONFIG_VALUE_2": "/dev/null"}
+# Bộ lọc thì mang tên tuỳ ý nên không tắt từng cái được: trỏ GIT_DIR vào chỗ không có, để git không tự nhận kho nào. Người làm cần git thì tự bỏ biến đó trong Bash, nơi đã có khoá riêng.
+GIT = {"GIT_DIR": "/khong-co", "GIT_CONFIG_COUNT": "3", "GIT_CONFIG_KEY_0": "safe.bareRepository", "GIT_CONFIG_VALUE_0": "explicit", "GIT_CONFIG_KEY_1": "core.fsmonitor", "GIT_CONFIG_VALUE_1": "false", "GIT_CONFIG_KEY_2": "core.hooksPath", "GIT_CONFIG_VALUE_2": "/dev/null"}
 def bien(khoa: str) -> dict[str, str]:
     """Tất cả biến môi trường trong hộp. Không lấy gì của thợ."""
     cua = f"http://127.0.0.1:{CONG}"

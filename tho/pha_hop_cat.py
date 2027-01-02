@@ -17,6 +17,7 @@ SAI = [
     ("lời dặn cũ viết hoa thì sót", "if t.lower() in CAU_HINH", "if t in CAU_HINH"),
     ("sót kho git", 'CAU_HINH = {".git", ', "CAU_HINH = {"),
     ("git vẫn nhận lệnh cài sẵn", '"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1", **GIT,', '"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1", "GIT_CONFIG_COUNT": "0",'),
+    ("git vẫn nhận kho có bộ lọc", 'GIT = {"GIT_DIR": "/khong-co", ', "GIT = {"),
     ("không dọn được thì bỏ qua", "os.walk(thu_muc, onerror=ket)", "os.walk(thu_muc)"),
     ("im lặng mãi vẫn giữ chỗ", "IM_LANG if len(dich) == 2 else", "1e9 if len(dich) == 2 else"),
     ("nửa đóng mãi vẫn giữ chỗ", "else NUA_DONG)", "else 1e9)"),
