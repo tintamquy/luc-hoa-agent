@@ -38,6 +38,9 @@ def tham_may(m) -> None:
         for x in m.cau_hinh().get("may", m.MAC_DINH["may"]):
             try:
                 if x["kieu"] == "day": NHIP[x["ten"]] = {**do_day(m), "luc": time.time()}
+                elif x["kieu"] == "nhip" and (d := m.doc_json(m.SO / ".nhip-windows.json")) and isinstance(d.get("luc"), (int, float)):
+                    # Máy Windows báo sống qua sổ đồng bộ, năm phút một lần.
+                    NHIP[x["ten"]] = {"song": True, "luc": min(d["luc"], time.time()), "ghi": " ".join(str(d.get("ghi", "")).split())[:120], **{k: int(d[k]) for k in ("dia_trong", "dia_tong") if isinstance(d.get(k), (int, float))}}
                 elif x["kieu"] == "hoi":
                     l = time.time()
                     try:
@@ -50,16 +53,16 @@ def tham_may(m) -> None:
 def tinh_trang(m) -> dict:
     c = m.cau_hinh(); nay = time.time()
     with m.KHOA: vs = m.cac_viec(); xin = [x for x in m.doc(m.XIN).splitlines() if x.startswith("- [ ]")]; giao = [x.strip()[1:].strip() for x in m.doc(m.GIAO).splitlines() if x.strip().startswith("-") and "✔" not in x and len(x.strip()) >= 8]
-    def the(v) -> dict: return {"ma": v.d.get("ma", ""), "ten": re.sub(r"^V-\d+ ", "", v.p.stem), "nguoi": v.d.get("nguoi", ""), "trang": v.d.get("trang", ""), "tom": v.phan("Tóm tắt"), "de_y": [x[2:] for x in v.phan("Cần để ý").splitlines() if x.startswith("- ") and x != "- Không có."], "phieu": int(v.d.get("phieu", "0")), "ban": [x[2:] for x in v.phan("Ban quản trị").splitlines() if x.startswith("- ")], "nghi": "vẫn còn nghi" in (v.phan("Diễn biến").splitlines() or [""])[-1]}
+    def the(v) -> dict: return {"ma": v.d.get("ma", ""), "ten": re.sub(r"^V-\d+ ", "", v.p.stem), "nguoi": v.d.get("nguoi", ""), "trang": v.d.get("trang", ""), "claude": v.d.get("claude", "") if v.d.get("claude_lan") == v.d.get("lan") else "", "tom": v.phan("Tóm tắt"), "de_y": [x[2:] for x in v.phan("Cần để ý").splitlines() if x.startswith("- ") and x != "- Không có."], "phieu": int(v.d.get("phieu", "0")), "ban": [x[2:] for x in v.phan("Ban quản trị").splitlines() if x.startswith("- ")], "nghi": "vẫn còn nghi" in (v.phan("Diễn biến").splitlines() or [""])[-1]}
     dem = {t: sum(1 for v in vs if v.d.get("trang") == t) for t in m.TRANG}
     ai = []
     for n in c["nhan_vien"]:
         d = m.DANG.get(n["ten"]); ai.append({"ten": n["ten"], "phong": n["phong"], "nhom": n["nhom"], "viec": n["viec"], "xong": sum(1 for v in vs if v.d.get("nguoi") == n["ten"] and v.d.get("trang") == "xong"), "cho": sum(1 for v in vs if v.d.get("nguoi") == n["ten"] and v.d.get("trang") in ("moi", "cho-phieu")), **({"dang": {**d, "tu": round(nay - d["tu"])}} if d else {})})
     may = [{"ten": x["ten"], "vai": x["vai"], **{k: v for k, v in (NHIP.get(x["ten"]) or {"song": None}).items() if k != "luc"}, "tu": round(nay - NHIP[x["ten"]]["luc"]) if x["ten"] in NHIP else None} for x in c.get("may", m.MAC_DINH["may"])]
     for x in may:
-        if x["tu"] is not None and x["tu"] > 200: x["song"] = False; x["ghi"] = f"Không thấy tin từ {x['tu'] // 60} phút trước"
+        if x["tu"] is not None and x["tu"] > (900 if x["ten"] == "Máy Windows" else 200): x["song"] = False; x["ghi"] = f"Không thấy tin từ {x['tu'] // 60} phút trước"
     gan = lambda t: [the(v) for v in vs if v.d.get("trang") == t]
-    return {"nhan_vien": ai, "may": may, "duyet": gan("cho-giam-doc"), "claude": gan("cho-claude"), "cho": gan("cho-phieu") + gan("moi"), "chua_thuan": gan("chua-thuan"), "nguyen_tac": m.NGUYEN_TAC + "\n\n# Phần Gốc của sách trắng\n" + m.PHAN_GOC, "ky_cuong": m.thong_ke(), "chuoi": {**m.CHUOI.get("kiem", {}), "khoi": m.mo_chuoi()._cuoi()["so"] + 1, "duyet": json.loads(m.doc(m.GOC / "duyet-ngay.json") or "null")}, "dung": gan("dung"), "xong": gan("xong")[-10:][::-1], "chua_chia": giao, "dem": dem,
+    return {"nhan_vien": ai, "may": may, "duyet": gan("cho-giam-doc"), "claude": gan("cho-claude"), "cho": gan("cho-phieu") + gan("moi"), "chua_thuan": gan("chua-thuan"), "nguyen_tac": m.NGUYEN_TAC + "\n\n# Phần Gốc của sách trắng\n" + m.PHAN_GOC + "\n\n" + m.LAM_RO + "\n\n" + m.TRACH_NHIEM, "ky_cuong": m.thong_ke(), "chuoi": {**m.CHUOI.get("kiem", {}), "khoi": m.mo_chuoi()._cuoi()["so"] + 1, "duyet": (m.doc_json(m.GOC / "duyet-ngay.json") or None)}, "dung": gan("dung"), "xong": gan("xong")[-10:][::-1], "chua_chia": giao, "dem": dem,
             "xin": [{"ma": hashlib.sha256(x.encode()).hexdigest()[:16], "noi": re.sub(r"\*\*|^- \[ \] | <!--.*", "", x)} for x in xin],
             "luot": {"opus": m.dem_ngoai(ten="dau-nao"), "tran": c.get("tran_dau_nao_moi_ngay", 150), "nha": m.dem_ngoai(ten="trong-nha"), "gemini": m.dem_ngoai(ten="gemini"), "tran_gemini": c.get("tran_gemini_moi_ngay", 150)}, "ke": m.doc(m.SO / "Công ty" / "Nhật ký" / f"{m.bay_gio():%Y-%m-%d}.md").splitlines()[-12:][::-1]}
 
@@ -81,6 +84,7 @@ def mo(m) -> http.server.ThreadingHTTPServer:
             chu = s.headers.get("host", "").lower(); ten = chu.rsplit(":", 1)[0]
             if ten not in ("127.0.0.1", "localhost", *w.get("ten_mien", [])): return False
             o = s.headers.get("origin"); return s.command != "POST" or o is None or re.sub(r"^https?://", "", o.lower()) == chu
+        def chua_ma_hoa(s) -> bool: return s.headers.get("x-forwarded-proto") == "http" and s.headers.get("host", "").lower().rsplit(":", 1)[0] in w.get("ten_mien", [])
         def ai(s) -> str: # Dấu của Cloudflare thì ai cũng tự đặt được, nên chỉ tin khi cấu hình nói trang đứng sau Cloudflare.
             return (w.get("sau_cloudflare") and s.headers.get("cf-connecting-ip")) or s.client_address[0]
 
@@ -88,6 +92,7 @@ def mo(m) -> http.server.ThreadingHTTPServer:
             d = s.path.split("?")[0]
             if d == "/api/suc-khoe": return s.json({"ok": True})
             if not s.dung_cho(): return s.json({"loi": "Sai địa chỉ."}, 421)
+            if s.chua_ma_hoa(): return s.tra(b"", so=301, dau={"location": f"https://{s.headers['host']}{s.path if re.fullmatch(r'/[!-~]*', s.path) and not s.path.startswith('//') else '/'}"})
             if d == "/api/tinh-trang":
                 if not s.vao(): return s.json({"loi": "Cần mã vào."}, 401)
                 return s.json(tinh_trang(m))
@@ -106,6 +111,7 @@ def mo(m) -> http.server.ThreadingHTTPServer:
             if not 0 <= dai <= 20_000: s.close_connection = True; return s.json({"loi": "Nội dung dài quá."}, 413)
             than = s.rfile.read(dai)
             if not s.dung_cho(): return s.json({"loi": "Sai địa chỉ."}, 421)
+            if s.chua_ma_hoa(): return s.json({"loi": "Hãy vào bằng https."}, 403)
             if s.headers.get("x-ct") != "1": return s.json({"loi": "Yêu cầu không hợp lệ."}, 403)
             try: x = json.loads(than or b"{}"); assert isinstance(x, dict)
             except (ValueError, AssertionError): return s.json({"loi": "Yêu cầu không đúng khuôn."}, 400)
@@ -135,7 +141,7 @@ def mo(m) -> http.server.ThreadingHTTPServer:
                     m.ghi(m.GIAO, m.doc(m.GIAO).rstrip() + f"\n- {n}"); m.THUC.set(); return {"ok": True}
                 if s.path == "/api/xet":
                     v = next((y for y in m.cac_viec() if y.d.get("ma") == x.get("ma")), None)
-                    if not v or v.d.get("trang") not in ("cho-giam-doc", "chua-thuan") or (v.d["trang"] == "chua-thuan" and x.get("lam") == "nhan"): raise ValueError("Việc này không còn chờ duyệt.")
+                    if not v or v.d.get("trang") not in ("cho-giam-doc", "chua-thuan", "cho-claude") or (v.d["trang"] == "chua-thuan" and x.get("lam") == "nhan"): raise ValueError("Việc này không còn chờ duyệt.")
                     ly = " ".join(str(x.get("ly_do", "")).split())[:400]
                     if x.get("lam") == "lai" and len(ly) < 4: raise ValueError("Bạn ghi chỗ cần sửa để họ biết và nhớ.")
                     if x.get("lam") not in ("nhan", "lai"): raise ValueError("Chọn nhận hoặc làm lại.")

@@ -1,0 +1,158 @@
+#![targets("x86_64-linux")]
+
+//! SHA-256 (FIPS 180-4) và cách viết mã băm bằng chữ số mười sáu.
+//!
+//! Lời hứa nằm ở `specs/Sha256.antt`. Mã viết cùng hình dạng với đặc tả để dễ chứng minh, không để chạy nhanh nhất.
+
+ghost { use Rattle.bam.specs.Sha256 as dac_ta };
+
+const K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+/// Nửa đầu của một vòng. `kw` là hằng số của vòng cộng với từ đang xét.
+#[total]
+fn tam1(e: u32, f: u32, g: u32, h: u32, kw: u32) -> u32
+    ensures { result ≡ dac_ta.tam1 e f g h kw }
+{
+    let s = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+    let c = (e & f) ^ (!e & g);
+    h.wrapping_add(s).wrapping_add(c).wrapping_add(kw)
+}
+
+#[total]
+fn tam2(a: u32, b: u32, c: u32) -> u32
+    ensures { result ≡ dac_ta.tam2 a b c }
+{
+    let s = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+    let m = (a & b) ^ (a & c) ^ (b & c);
+    s.wrapping_add(m)
+}
+
+/// Từ kế tiếp, tính từ các từ đứng trước nó 2, 7, 15 và 16 chỗ.
+#[total]
+fn ke(w2: u32, w7: u32, w15: u32, w16: u32) -> u32
+    ensures { result ≡ dac_ta.ke w2 w7 w15 w16 }
+{
+    let s0 = w15.rotate_right(7) ^ w15.rotate_right(18) ^ (w15 >> 3);
+    let s1 = w2.rotate_right(17) ^ w2.rotate_right(19) ^ (w2 >> 10);
+    s1.wrapping_add(w7).wrapping_add(s0).wrapping_add(w16)
+}
+
+#[total]
+fn tu(m: &[u8; 64], i: usize) -> u32
+    requires { i + 4 ≤ 64 }
+    ensures { result ≡ dac_ta.tu m.now i }
+{
+    u32::from_be_bytes([m[i], m[i + 1], m[i + 2], m[i + 3]])
+}
+
+/// Nén một khối 64 byte vào trạng thái.
+#[total]
+fn nen(h: [u32; 8], m: &[u8; 64]) -> [u32; 8]
+    ensures { result ≡ dac_ta.nen h m.now }
+{
+    let (mut a, mut b, mut c, mut d) = (h[0], h[1], h[2], h[3]);
+    let (mut e, mut f, mut g, mut i) = (h[4], h[5], h[6], h[7]);
+    let (mut w0, mut w1, mut w2, mut w3) = (tu(m, 0), tu(m, 4), tu(m, 8), tu(m, 12));
+    let (mut w4, mut w5, mut w6, mut w7) = (tu(m, 16), tu(m, 20), tu(m, 24), tu(m, 28));
+    let (mut w8, mut w9, mut w10, mut w11) = (tu(m, 32), tu(m, 36), tu(m, 40), tu(m, 44));
+    let (mut w12, mut w13, mut w14, mut w15) = (tu(m, 48), tu(m, 52), tu(m, 56), tu(m, 60));
+
+    for &k in &K {
+        let x = tam1(e, f, g, i, k.wrapping_add(w0));
+        let y = tam2(a, b, c);
+        let moi = ke(w14, w9, w1, w0);
+        i = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(x);
+        d = c;
+        c = b;
+        b = a;
+        a = x.wrapping_add(y);
+        w0 = w1;
+        w1 = w2;
+        w2 = w3;
+        w3 = w4;
+        w4 = w5;
+        w5 = w6;
+        w6 = w7;
+        w7 = w8;
+        w8 = w9;
+        w9 = w10;
+        w10 = w11;
+        w11 = w12;
+        w12 = w13;
+        w13 = w14;
+        w14 = w15;
+        w15 = moi;
+    }
+
+    [
+        h[0].wrapping_add(a),
+        h[1].wrapping_add(b),
+        h[2].wrapping_add(c),
+        h[3].wrapping_add(d),
+        h[4].wrapping_add(e),
+        h[5].wrapping_add(f),
+        h[6].wrapping_add(g),
+        h[7].wrapping_add(i),
+    ]
+}
+
+/// Mã băm SHA-256 của một dãy byte.
+pub fn bam(tin: &[u8]) -> Vec<u8>
+    ensures { result ≡ dac_ta.sha256 tin.now }
+{
+    let mut dem: Vec<u8> = Vec::new();
+    dem.extend_from_slice(tin);
+    dem.push(128);
+    let dai = dem.len() + (119 - tin.len() % 64) % 64;
+    dem.resize(dai, 0);
+    let so_bit = (tin.len() as u64).wrapping_mul(8);
+    dem.extend_from_slice(&so_bit.to_be_bytes());
+
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+    ];
+    let mut con: &[u8] = &dem;
+    while let Some((khoi, sau)) = con.split_first_chunk::<64>() {
+        h = nen(h, khoi);
+        con = sau;
+    }
+
+    let mut ra: Vec<u8> = Vec::new();
+    for &x in &h {
+        ra.extend_from_slice(&x.to_be_bytes());
+    }
+    ra
+}
+
+/// Chữ số mười sáu, viết thường.
+#[total]
+fn chu_so(n: u8) -> u8
+    requires { n < 16 }
+    ensures { result ≡ dac_ta.chu_so n }
+{
+    if n < 10 { 48 + n } else { 87 + n }
+}
+
+/// Viết dãy byte thành chữ số mười sáu.
+pub fn chu_hex(b: &[u8]) -> Vec<u8>
+    ensures { result ≡ dac_ta.hex b.now }
+{
+    let mut ra: Vec<u8> = Vec::new();
+    for &x in b {
+        ra.push(chu_so(x / 16));
+        ra.push(chu_so(x % 16));
+    }
+    ra
+}

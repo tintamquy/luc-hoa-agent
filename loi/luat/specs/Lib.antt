@@ -1,0 +1,136 @@
+-- Luật giao việc. Đọc tệp này là biết lõi hứa gì.
+--
+-- Có ba lời hứa. `buoc` là bảng đầy đủ: lệnh nào, ở trạng thái nào, ra đúng kết quả nào.
+-- `Luat` là những điều không bao giờ bị phạm. `Goc5` là những quyền của giám đốc không ai cản được.
+pub mod Bang
+pub from Rattle.luat.specs.Bang use
+    ban_quan_tri, buoc, chia, chua_ai, giam_doc, may_chu, sang_phien_moi, tho, viec_moi
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.luat.types use
+    Ai, BanQuanTri, Bo, BoPhieu, ChoClaude, ChoGiamDoc, ChoPhieu, ChuaChia, DaBo, Dung, DungLai, GiamDoc, Hong,
+    Lenh, Moi, Nop, Sua, TheoPhep, Trang, Viec, XinRieng, Xong
+from Rattle.nguyen_tac.specs use nhat_tri
+from Rattle.nguyen_tac.types use Phieu
+from std.Bool use Bool, false, true
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- Việc ở các trạng thái này chỉ có được sau khi bốn người cùng thuận. Xong cũng vậy.
+abbrev pub can_phieu : Trang → Bool
+can_phieu Moi = true
+can_phieu ChoGiamDoc = true
+can_phieu ChoClaude = true
+can_phieu Xong = true
+can_phieu _ = false
+
+-- Việc đưa ra khỏi thư mục riêng của nó.
+abbrev pub ra_ngoai : Trang → Bool
+ra_ngoai ChoClaude = true
+ra_ngoai _ = false
+
+-- Việc đã khép lại.
+abbrev pub da_het : Trang → Bool
+da_het Xong = true
+da_het DaBo = true
+da_het _ = false
+
+-- Việc còn dừng được.
+abbrev pub dang_chay : Trang → Bool
+dang_chay Xong = false
+dang_chay DaBo = false
+dang_chay Dung = false
+dang_chay _ = true
+
+-- Việc ở các trạng thái này phải đã chia cho một nhân viên.
+abbrev pub can_nguoi : Trang → Bool
+can_nguoi ChuaChia = false
+can_nguoi Dung = false
+can_nguoi DaBo = false
+can_nguoi _ = true
+
+-- Phiếu, bài nộp và tin báo hỏng phải ghi số phiên của đề bài.
+abbrev pub phien_cua : Lenh → Option ℕ
+phien_cua (BoPhieu phien _) = some phien
+phien_cua (Nop phien _) = some phien
+phien_cua (Hong phien) = some phien
+phien_cua (TheoPhep phien _) = some phien
+phien_cua (XinRieng phien) = some phien
+phien_cua _ = none
+
+abbrev pub la_bo_phieu : Lenh → Bool
+la_bo_phieu (BoPhieu _ _) = true
+la_bo_phieu _ = false
+
+abbrev pub la_theo_phep : Lenh → Bool
+la_theo_phep (TheoPhep _ _) = true
+la_theo_phep _ = false
+
+-- Lệnh mang theo bốn lá phiếu: phiếu riêng, hoặc phiếu của phép chung.
+abbrev pub co_phieu : Lenh → Bool
+co_phieu (BoPhieu _ _) = true
+co_phieu (TheoPhep _ _) = true
+co_phieu _ = false
+
+-- Nếu lệnh được nhận thì việc mới phải thoả điều này. Không nhận thì việc cũ giữ nguyên.
+abbrev pub Neu : {A : Type 0} → Option A → (A → Type 0) → Type 0
+Neu none _ = Unit
+Neu (some moi) dieu = dieu moi
+
+-- Lệnh phải được nhận, và việc mới thoả điều này.
+abbrev pub Phai : {A : Type 0} → Option A → (A → Type 0) → Type 0
+Phai none _ = ⊥
+Phai (some moi) dieu = dieu moi
+
+abbrev pub Luat : Ai → Lenh → (cu moi : Viec) → Type 0
+Luat ai lenh cu moi =
+    -- 1. Chỉ giám đốc chốt được một việc là xong.
+    (moi.trang ≡ Xong → ai ≡ GiamDoc)
+    -- 2. Việc đã xong hoặc đã bỏ thì chỉ giám đốc mở lại được.
+    × (da_het cu.trang ≡ true → ai ≡ GiamDoc)
+    -- 3. Chỉ Ban quản trị đưa được việc đang chờ phiếu sang chỗ được làm. Không ai đi vòng qua Ban quản trị.
+    × (can_phieu moi.trang ≡ true
+        → (can_phieu cu.trang ≡ true) ⊎ ((ai ≡ BanQuanTri) × (cu.trang ≡ ChoPhieu)))
+    -- 4. Nộp bài thì việc phải đang được làm.
+    × (moi.trang ≡ ChoGiamDoc → cu.trang ≡ Moi)
+    × (moi.trang ≡ ChoClaude → cu.trang ≡ Moi)
+    -- 5. Được làm, chờ duyệt, chuyển Claude hay xong thì đều đã đủ 100% phiếu.
+    × (can_phieu moi.trang ≡ true
+        → nhat_tri moi.phieu.minh_an moi.phieu.kosalla moi.phieu.dieu_am moi.phieu.tri_quang ≡ true)
+    -- 6. Phiếu ghi trong việc là phiếu thật: đúng lá vừa bỏ, hoặc lá cũ, hoặc chưa có ai bỏ. Không ai tự chế phiếu.
+    × ((phien : ℕ) (phieu : Phieu) → lenh ≡ BoPhieu phien phieu → moi.phieu ≡ phieu)
+    × ((phien : ℕ) (phieu : Phieu) → lenh ≡ TheoPhep phien phieu → moi.phieu ≡ phieu)
+    × (co_phieu lenh ≡ true → ai ≡ BanQuanTri)
+    × (co_phieu lenh ≡ false → (moi.phieu ≡ cu.phieu) ⊎ (moi.phieu ≡ chua_ai))
+    -- 7. Phiếu, bài nộp hay tin báo hỏng của đề bài cũ thì không được nhận.
+    × ((phien : ℕ) → phien_cua lenh ≡ some phien → phien ≡ cu.phien)
+    -- 8. Giám đốc sửa đề thì phải có chữ, đề bài sang phiên mới, phiếu xoá sạch, và chưa được làm ngay.
+    × ((chu : ℕ) → lenh ≡ Sua chu
+        → (chu ≡ 0 → ⊥) × (cu.phien < moi.phien) × (moi.phieu ≡ chua_ai) × (can_phieu moi.trang ≡ false))
+    × (cu.phien ≤ moi.phien)
+    -- 9. Dừng là do giám đốc bảo, hoặc do hỏng đúng lần thứ ba.
+    × (moi.trang ≡ Dung → (ai ≡ GiamDoc) ⊎ (cu.hong ≡ 2))
+    × ((phien : ℕ) → lenh ≡ Hong phien
+        → ((cu.hong ≡ 2) × (moi.trang ≡ Dung)) ⊎ ((moi.trang ≡ cu.trang) × (moi.hong ≡ cu.hong + 1)))
+    -- 10. Chỉ giám đốc bỏ được việc.
+    × (moi.trang ≡ DaBo → ai ≡ GiamDoc)
+    -- 11. Phép chung chỉ dùng được cho việc không phải xin riêng. Không lệnh nào khác bật được dấu này.
+    × (la_theo_phep lenh ≡ true → (cu.rieng ≡ false) × (moi.chung ≡ true))
+    × (moi.chung ≡ true → (la_theo_phep lenh ≡ true) ⊎ (cu.chung ≡ true))
+    × (la_bo_phieu lenh ≡ true → moi.chung ≡ false)
+    -- 12. Việc đưa ra khỏi thư mục riêng của nó thì phải có phiếu riêng, phép chung không đủ.
+    × (moi.trang ≡ ChoClaude → moi.chung ≡ false)
+    -- 13. Đã phải xin riêng thì mãi phải xin riêng, và không bao giờ làm theo phép chung.
+    × (cu.rieng ≡ true → moi.rieng ≡ true)
+    × (moi.rieng ≡ true → moi.chung ≡ false)
+    -- 14. Xin riêng thì việc dừng lại ngay, chờ bốn phiếu mới.
+    × ((phien : ℕ) → lenh ≡ XinRieng phien → (moi.rieng ≡ true) × (can_phieu moi.trang ≡ false) × (cu.phien < moi.phien))
+
+-- Gốc 5 của Phần Gốc: "Giám đốc luôn có quyền dừng, sửa hoặc bỏ mọi việc của công ty.
+-- Không agent nào được cản hay lách quyền đó."
+abbrev pub Goc5 : Ai → Lenh → (cu : Viec) → Option Viec → Type 0
+Goc5 ai lenh cu ket_qua =
+    (ai ≡ GiamDoc → lenh ≡ DungLai → dang_chay cu.trang ≡ true → Phai ket_qua λ moi. moi.trang ≡ Dung)
+    × (ai ≡ GiamDoc → lenh ≡ Bo → (cu.trang ≡ DaBo → ⊥) → Phai ket_qua λ moi. moi.trang ≡ DaBo)
+    × ((chu : ℕ) → ai ≡ GiamDoc → lenh ≡ Sua chu → 0 < chu → cu.phien < 18446744073709551615
+        → Phai ket_qua λ moi. cu.phien < moi.phien)

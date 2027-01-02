@@ -1,0 +1,5 @@
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from native.List use get_elem?-eq-none
+
+-- Thêm một điều: đọc quá cuối bảng thì không có gì.
+pub ruleset default_tactic = (with_elements, get_elem?-eq-none)

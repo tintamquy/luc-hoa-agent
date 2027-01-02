@@ -1,4 +1,12 @@
-from RattleGenerated.Prelude use Bool, cond, false
+pub mod NguyenTac
+pub from Rattle.nguyen_tac.specs.NguyenTac use bo_sung, nguyen_tac, noi_goc, noi_vai, phan_goc
+from Prim.Native.Nat use ℕ
+from std.Bool use Bool, cond, false
+from std.List use List, ◌++◌
+
+-- Phần đầu của mọi lời dặn: năm giới, lục hoà, Phần Gốc, rồi hai bản làm rõ đã khoá.
+abbrev pub mo_dau : List ℕ
+mo_dau = nguyen_tac ++ (noi_goc ++ (phan_goc ++ (noi_vai ++ bo_sung)))
 
 -- Bốn người cùng thuận. Thiếu một người là không.
 abbrev pub nhat_tri : Bool → Bool → Bool → Bool → Bool

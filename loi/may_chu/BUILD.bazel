@@ -1,0 +1,16 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# Không bao giờ thêm proved = False, unproved hay axioms vào đây.
+rattle_binary(
+    name = "may_chu",
+    deps = [
+        "//bam",
+        "//chuoi",
+        "//cong_ty",
+        "//http",
+        "//luat",
+        "//nguyen_tac",
+        "//so_dia",
+        "@rattle//library/std",
+    ],
+)

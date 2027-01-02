@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Không bao giờ thêm proved = False, unproved hay axioms vào đây.
+rattle_library(
+    name = "cong_ty",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//bang",
+        "//chuoi",
+        "//luat",
+        "//nguyen_tac",
+        "//so_dia",
+        "@rattle//library/std",
+    ],
+)

@@ -1,7 +1,9 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
-
+mod MoDau
+pub mod LoiVan
 from Rattle.core.specs.Lemmas.Auto use auto
-from std.List use append_assoc, append-nil
+from Rattle.nguyen_tac.crate.proofs.MoDau use giu_dau
+from std.List use append-nil, append_assoc
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc)
+pub ruleset default_tactic = (auto, append-nil, append_assoc, giu_dau)

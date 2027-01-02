@@ -1,0 +1,175 @@
+-- SHA-256 theo FIPS 180-4, viết trên số tự nhiên và danh sách byte.
+-- Các hàm ở mục 4.1.2 theo RattleDenotation.Sha256 của trình dịch Rattle (Anthropic PBC, Apache-2.0).
+
+from Prim.Native.Nat use bit_and, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian, rotate_right
+from native.List use drop, get_or, length, replicate, take
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use List, [], foldl, ◌++◌, ◌∷◌
+
+abbrev pub cong : ℕ → ℕ → ℕ
+cong x y = (x + y) % 2 ^ 32
+
+abbrev pub o : List ℕ → ℕ → ℕ
+o xs i = get_or xs i 0
+
+-- Mục 4.1.2.
+abbrev pub tam1 : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+tam1 e f g h kw =
+    let s = bit_xor (bit_xor (rotate_right 32 e 6) (rotate_right 32 e 11)) (rotate_right 32 e 25) in
+    let c = bit_xor (bit_and e f) (bit_and (2 ^ 32 - 1 - e) g) in
+    cong (cong (cong h s) c) kw
+
+abbrev pub tam2 : ℕ → ℕ → ℕ → ℕ
+tam2 a b c =
+    let s = bit_xor (bit_xor (rotate_right 32 a 2) (rotate_right 32 a 13)) (rotate_right 32 a 22) in
+    let m = bit_xor (bit_xor (bit_and a b) (bit_and a c)) (bit_and b c) in
+    cong s m
+
+abbrev pub ke : ℕ → ℕ → ℕ → ℕ → ℕ
+ke w2 w7 w15 w16 =
+    let s0 = bit_xor (bit_xor (rotate_right 32 w15 7) (rotate_right 32 w15 18)) (w15 / 2 ^ 3) in
+    let s1 = bit_xor (bit_xor (rotate_right 32 w2 17) (rotate_right 32 w2 19)) (w2 / 2 ^ 10) in
+    cong (cong (cong s1 w7) s0) w16
+
+-- Tám biến của vòng và cửa sổ 16 từ. `i` là biến h của tiêu chuẩn.
+pub record Vong : Type 0 where
+  pub a : ℕ
+  pub b : ℕ
+  pub c : ℕ
+  pub d : ℕ
+  pub e : ℕ
+  pub f : ℕ
+  pub g : ℕ
+  pub i : ℕ
+  pub w0 : ℕ
+  pub w1 : ℕ
+  pub w2 : ℕ
+  pub w3 : ℕ
+  pub w4 : ℕ
+  pub w5 : ℕ
+  pub w6 : ℕ
+  pub w7 : ℕ
+  pub w8 : ℕ
+  pub w9 : ℕ
+  pub w10 : ℕ
+  pub w11 : ℕ
+  pub w12 : ℕ
+  pub w13 : ℕ
+  pub w14 : ℕ
+  pub w15 : ℕ
+
+-- Một vòng, mục 6.2.2. Từ thứ t + 16 được tính ngay trong vòng t.
+abbrev pub vong : Vong → ℕ → Vong
+vong s k =
+    let x = tam1 s.e s.f s.g s.i (cong k s.w0) in
+    record {
+      a = cong x (tam2 s.a s.b s.c);
+      b = s.a;
+      c = s.b;
+      d = s.c;
+      e = cong s.d x;
+      f = s.e;
+      g = s.f;
+      i = s.g;
+      w0 = s.w1;
+      w1 = s.w2;
+      w2 = s.w3;
+      w3 = s.w4;
+      w4 = s.w5;
+      w5 = s.w6;
+      w6 = s.w7;
+      w7 = s.w8;
+      w8 = s.w9;
+      w9 = s.w10;
+      w10 = s.w11;
+      w11 = s.w12;
+      w12 = s.w13;
+      w13 = s.w14;
+      w14 = s.w15;
+      w15 = ke s.w14 s.w9 s.w1 s.w0;
+    }
+
+-- Mục 4.2.2, viết thập phân.
+abbrev pub hang_k : List ℕ
+hang_k = [
+    1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221,
+    3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580,
+    3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986,
+    2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895,
+    666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037,
+    2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344,
+    430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779,
+    1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298
+  ]
+
+-- Mục 5.3.3, viết thập phân.
+abbrev pub dau_h : List ℕ
+dau_h = [
+    1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225
+  ]
+
+abbrev pub tu : List ℕ → ℕ → ℕ
+tu m i = of_big_endian [ o m i, o m (i + 1), o m (i + 2), o m (i + 3) ]
+
+abbrev pub vao : List ℕ → List ℕ → Vong
+vao h m = record {
+  a = o h 0;
+  b = o h 1;
+  c = o h 2;
+  d = o h 3;
+  e = o h 4;
+  f = o h 5;
+  g = o h 6;
+  i = o h 7;
+  w0 = tu m 0;
+  w1 = tu m 4;
+  w2 = tu m 8;
+  w3 = tu m 12;
+  w4 = tu m 16;
+  w5 = tu m 20;
+  w6 = tu m 24;
+  w7 = tu m 28;
+  w8 = tu m 32;
+  w9 = tu m 36;
+  w10 = tu m 40;
+  w11 = tu m 44;
+  w12 = tu m 48;
+  w13 = tu m 52;
+  w14 = tu m 56;
+  w15 = tu m 60;
+}
+
+abbrev pub ra : List ℕ → Vong → List ℕ
+ra h s = [
+    cong (o h 0) s.a, cong (o h 1) s.b, cong (o h 2) s.c, cong (o h 3) s.d,
+    cong (o h 4) s.e, cong (o h 5) s.f, cong (o h 6) s.g, cong (o h 7) s.i
+  ]
+
+unfoldable pub nen : List ℕ → List ℕ → List ℕ
+nen h m = ra h (foldl vong (vao h m) hang_k)
+
+-- Mục 5.1.1: thêm bit 1, rồi các số 0, rồi độ dài tính bằng bit trong 8 byte.
+abbrev pub dem : List ℕ → List ℕ
+dem tin =
+    tin ++ 128 ∷ (replicate ((119 - length tin % 64) % 64) 0
+      ++ big_endian 8 (length tin * 8 % 2 ^ 64))
+
+abbrev pub cac_khoi : (so_khoi : ℕ) → List ℕ → List ℕ → List ℕ
+cac_khoi zero h _ = h
+cac_khoi (suc n) h m = cac_khoi n (nen h (take 64 m)) (drop 64 m)
+
+abbrev pub viet : List ℕ → List ℕ
+viet [] = []
+viet (x ∷ rest) = big_endian 4 x ++ viet rest
+
+unfoldable pub sha256 : List ℕ → List ℕ
+sha256 tin = viet (cac_khoi (length (dem tin) / 64) dau_h (dem tin))
+
+abbrev pub chu_so : ℕ → ℕ
+chu_so n = cond (ltb n 10) (48 + n) (87 + n)
+
+unfoldable pub hex : List ℕ → List ℕ
+hex [] = []
+hex (x ∷ rest) = chu_so (x / 16) ∷ chu_so (x % 16) ∷ hex rest

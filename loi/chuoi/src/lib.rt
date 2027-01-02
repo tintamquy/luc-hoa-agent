@@ -1,0 +1,132 @@
+#![targets("x86_64-linux")]
+
+//! SỔ NHẬT KÝ NỐI KHỐI, cùng định dạng với `mau/chuoi.py`.
+//!
+//! Khối nào muốn vào sổ, dù đọc từ đĩa hay vừa ghi thêm, đều phải qua `Duoi::nhan`. Không có đường nào khác.
+//! Lời hứa nằm ở `specs/Lib.antt`: `Hop` là điều kiện được nhận, `sau` là đuôi sổ sau khi nhận.
+//!
+//! `json` và `dong` chỉ được chứng minh là không sập. Chúng đọc đúng hay sai thì do phép thử đối chiếu với bản Python.
+
+pub mod dong;
+pub mod json;
+
+ghost { from std.Option use none };
+
+use bam::{bam, chu_hex};
+
+/// Một khối đã đọc ra. `luc` và `loai` là chữ JSON nguyên dạng, kể cả dấu ngoặc kép.
+#[derive(Drop)]
+pub struct Khoi {
+    pub so: u64,
+    pub luc: Vec<u8>,
+    pub loai: Vec<u8>,
+    pub noi_ma: Vec<u8>,
+    pub truoc: Vec<u8>,
+    pub ma: Vec<u8>,
+    /// Muối rồi tới nội dung đã xếp thứ tự. Trống nghĩa là nội dung đã bị che.
+    pub noi: Option<Vec<u8>>,
+}
+
+/// Đuôi sổ: khối kế tiếp phải mang số nào và nối vào mã nào.
+#[derive(Drop)]
+pub struct Duoi {
+    so: u64,
+    ma: Vec<u8>,
+    /// Mã của khối đầu, lấy từ sách trắng đã khoá.
+    goc: Vec<u8>,
+}
+
+/// Chữ số thập phân. `luot` là số chữ số nhiều nhất.
+#[total]
+fn chu_so(luot: u32, n: u64) -> Vec<u8>
+    ensures { result ≡ specs.chu_so luot n }
+{
+    if luot == 0 {
+        return Vec::new();
+    }
+    if n < 10 {
+        let mut ra = Vec::new();
+        ra.push(48 + n as u8);
+        return ra;
+    }
+    let mut ra = chu_so(luot - 1, n / 10);
+    ra.push(48 + (n % 10) as u8);
+    ra
+}
+
+/// Phần của khối được băm thành mã khối.
+pub fn dau_de(k: &Khoi) -> Vec<u8>
+    ensures { result ≡ specs.dau_de k.now }
+{
+    let mut ra: Vec<u8> = Vec::new();
+    ra.extend_from_slice(b"{\"loai\":");
+    ra.extend_from_slice(&k.loai);
+    ra.extend_from_slice(b",\"luc\":");
+    ra.extend_from_slice(&k.luc);
+    ra.extend_from_slice(b",\"noi_ma\":\"");
+    ra.extend_from_slice(&k.noi_ma);
+    ra.extend_from_slice(b"\",\"so\":");
+    ra.extend_from_slice(&chu_so(20, k.so));
+    ra.extend_from_slice(b",\"truoc\":\"");
+    ra.extend_from_slice(&k.truoc);
+    ra.extend_from_slice(b"\"}");
+    ra
+}
+
+/// Mã băm viết bằng chữ.
+pub fn ma_cua(b: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.ma_cua b.now }
+{
+    chu_hex(&bam(b))
+}
+
+impl Duoi {
+    /// Sổ còn trống.
+    pub fn dau(goc: Vec<u8>) -> Duoi
+        ensures { result ≡ specs.duoi_dau goc }
+    {
+        let mut ma: Vec<u8> = Vec::new();
+        ma.resize(64, 48);
+        Duoi { so: 0, ma, goc }
+    }
+
+    pub fn so(&self) -> u64
+        ensures { result ≡ self.now.so }
+    {
+        self.so
+    }
+
+    pub fn ma(&self) -> &[u8]
+        ensures { result.now ≡ self.now.ma }
+    {
+        &self.ma
+    }
+
+    /// CỬA DUY NHẤT. Khối không hợp thì bị từ chối, sổ giữ nguyên.
+    pub fn nhan(&self, k: &Khoi) -> Option<Duoi>
+        ensures chi_nhan_khoi_hop { specs.Nhan self.now k.now result }
+        ensures khong_tu_choi_oan { specs.Hop self.now k.now → self.now.so < 18446744073709551615 → result ≡ none → ⊥ }
+    {
+        if self.so == 18446744073709551615 || k.so != self.so {
+            return None;
+        }
+        if k.truoc != self.ma {
+            return None;
+        }
+        let noi_dung = match &k.noi {
+            // Khối đầu không bao giờ được che.
+            None => self.so > 0,
+            Some(b) => ma_cua(b) == k.noi_ma,
+        };
+        if !noi_dung {
+            return None;
+        }
+        if ma_cua(&dau_de(k)) != k.ma {
+            return None;
+        }
+        if self.so == 0 && k.ma != self.goc {
+            return None;
+        }
+        Some(Duoi { so: self.so + 1, ma: k.ma.clone(), goc: self.goc.clone() })
+    }
+}

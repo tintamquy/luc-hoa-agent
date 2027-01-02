@@ -1,0 +1,403 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! LUẬT GIAO VIỆC của Công ty Lục Hoà Agent.
+//!
+//! Mọi thay đổi trạng thái của một việc đều đi qua `Viec::xet`, không có đường nào khác.
+//! Lời hứa nằm ở `specs/Lib.antt`: bảng đầy đủ `buoc`, điều không bao giờ bị phạm `Luat`,
+//! và quyền của giám đốc `Goc5`.
+//!
+//! Việc thường làm theo phép chung: bốn người bỏ phiếu một lần cho cả loại việc (`Phep`), mỗi việc mang theo đúng
+//! bốn lá phiếu đó. Việc phải xin riêng, và việc ra ngoài thư mục riêng, thì phép chung không dùng được.
+
+use nguyen_tac::{Phieu, duoc_lam};
+
+ghost { from Rattle.nguyen_tac.specs use nhat_tri };
+
+/// Việc đang ở đâu.
+#[derive(Clone, Copy)]
+pub enum Trang {
+    ChuaChia,
+    ChoPhieu,
+    ChuaThuan,
+    Moi,
+    ChoGiamDoc,
+    ChoClaude,
+    Xong,
+    Dung,
+    DaBo,
+}
+
+/// Ai ra lệnh. Máy chủ xác định qua mã đăng nhập, không tin lời tự xưng.
+#[derive(Clone, Copy)]
+pub enum Ai {
+    GiamDoc,
+    Tho,
+    BanQuanTri,
+    MayChu,
+}
+
+#[derive(Clone, Copy)]
+pub enum Lenh {
+    /// Thợ chia việc cho một nhân viên.
+    Chia,
+    /// Phiên của đề bài, và phiếu của bốn người.
+    BoPhieu(u64, Phieu),
+    /// Phiên của đề bài, và phiếu của phép chung đang có hiệu lực.
+    TheoPhep(u64, Phieu),
+    /// Phiên của đề bài, và việc này có phải làm bên ngoài không.
+    Nop(u64, bool),
+    /// Gọi AI hỏng một lần, cho phiên này của đề bài.
+    Hong(u64),
+    /// Việc này không phải việc thường, hoặc thấy đáng ngờ: đưa Ban quản trị bỏ phiếu riêng.
+    XinRieng(u64),
+    Nhan,
+    /// Giám đốc sửa đề, nói thêm hoặc trả lại. Số chữ đã viết, không được bằng 0.
+    Sua(u32),
+    DungLai,
+    Bo,
+}
+
+#[derive(Clone, Copy)]
+pub struct Viec {
+    trang: Trang,
+    /// Đã có nhân viên nhận chưa.
+    da_chia: bool,
+    /// Tăng mỗi khi đề bài đổi.
+    phien: u64,
+    phieu: Phieu,
+    hong: u8,
+    /// Đang làm theo phép chung, không phải theo phiếu riêng của việc này.
+    chung: bool,
+    /// Phải có phiếu riêng. Đã bật thì không ai tắt được.
+    rieng: bool,
+    ghost du_phieu: { specs.can_phieu trang ≡ true → nhat_tri phieu.minh_an phieu.kosalla phieu.dieu_am phieu.tri_quang ≡ true },
+    ghost co_nguoi: { specs.can_nguoi trang ≡ true → da_chia ≡ true },
+    ghost it_hong: { hong < 3 },
+    ghost phieu_rieng: { rieng ≡ true → chung ≡ false },
+    ghost ra_ngoai: { specs.ra_ngoai trang ≡ true → chung ≡ false },
+}
+
+fn chua_ai() -> Phieu
+    ensures { result ≡ specs.chua_ai }
+{
+    Phieu { minh_an: false, kosalla: false, dieu_am: false, tri_quang: false }
+}
+
+impl Viec {
+    /// Giám đốc vừa giao, chưa chia cho ai.
+    pub fn giao() -> Viec
+        ensures { result ≡ specs.viec_moi }
+    {
+        Viec { trang: Trang::ChuaChia, da_chia: false, phien: 0, phieu: chua_ai(), hong: 0, chung: false, rieng: false }
+    }
+
+    pub fn trang(self) -> Trang
+        ensures { result ≡ self.trang }
+    {
+        self.trang
+    }
+
+    pub fn phien(self) -> u64
+        ensures { result ≡ self.phien }
+    {
+        self.phien
+    }
+
+    pub fn phieu(self) -> Phieu
+        ensures { result ≡ self.phieu }
+    {
+        self.phieu
+    }
+
+    pub fn hong(self) -> u8
+        ensures { result ≡ self.hong }
+    {
+        self.hong
+    }
+
+    pub fn chung(self) -> bool
+        ensures { result ≡ self.chung }
+    {
+        self.chung
+    }
+
+    pub fn rieng(self) -> bool
+        ensures { result ≡ self.rieng }
+    {
+        self.rieng
+    }
+
+    /// Cửa duy nhất. `None` là không được phép, việc giữ nguyên.
+    pub fn xet(self, ai: Ai, lenh: Lenh) -> Option<Viec>
+        ensures bang { result ≡ specs.buoc ai lenh self }
+        ensures luat { specs.Neu result (specs.Luat ai lenh self) }
+        ensures goc_5 { specs.Goc5 ai lenh self result }
+    {
+        match ai {
+            Ai::GiamDoc => self.giam_doc(lenh),
+            Ai::Tho => self.tho(lenh),
+            Ai::BanQuanTri => self.ban_quan_tri(lenh),
+            Ai::MayChu => self.may_chu(lenh),
+        }
+    }
+
+    fn giam_doc(self, lenh: Lenh) -> Option<Viec>
+        ensures bang { result ≡ specs.giam_doc lenh self.trang self }
+        ensures luat { specs.Neu result (specs.Luat types.GiamDoc lenh self) }
+        ensures goc_5 { specs.Goc5 types.GiamDoc lenh self result }
+    {
+        match lenh {
+            Lenh::Sua(chu) => {
+                if chu == 0 {
+                    return None;
+                }
+                self.sang_phien_moi()
+            }
+            Lenh::Nhan => match self.trang {
+                Trang::ChoGiamDoc | Trang::ChoClaude => {
+                    Some(Viec { trang: Trang::Xong, da_chia: self.da_chia, phien: self.phien, phieu: self.phieu, hong: 0, chung: self.chung, rieng: self.rieng })
+                }
+                _ => None,
+            },
+            Lenh::DungLai => match self.trang {
+                Trang::Xong | Trang::DaBo | Trang::Dung => None,
+                _ => {
+                    Some(Viec { trang: Trang::Dung, da_chia: self.da_chia, phien: self.phien, phieu: self.phieu, hong: 0, chung: self.chung, rieng: self.rieng })
+                }
+            },
+            Lenh::Bo => match self.trang {
+                Trang::DaBo => None,
+                _ => {
+                    Some(Viec { trang: Trang::DaBo, da_chia: self.da_chia, phien: self.phien, phieu: self.phieu, hong: 0, chung: self.chung, rieng: self.rieng })
+                }
+            },
+            _ => None,
+        }
+    }
+
+    fn sang_phien_moi(self) -> Option<Viec>
+        ensures { result ≡ specs.sang_phien_moi self }
+    {
+        if self.phien < u64::MAX {
+            let trang = if self.da_chia { Trang::ChoPhieu } else { Trang::ChuaChia };
+            Some(Viec { trang, da_chia: self.da_chia, phien: self.phien + 1, phieu: chua_ai(), hong: 0, chung: false, rieng: self.rieng })
+        } else {
+            None
+        }
+    }
+
+    fn tho(self, lenh: Lenh) -> Option<Viec>
+        ensures bang { result ≡ specs.tho lenh self.trang self }
+        ensures luat { specs.Neu result (specs.Luat types.Tho lenh self) }
+    {
+        match lenh {
+            Lenh::Chia => match self.trang {
+                Trang::ChuaChia => {
+                    let co_nguoi = Viec { trang: self.trang, da_chia: true, phien: self.phien, phieu: self.phieu, hong: self.hong, chung: self.chung, rieng: self.rieng };
+                    co_nguoi.sang_phien_moi()
+                }
+                _ => None,
+            },
+            Lenh::Nop(phien, ben_ngoai) => match self.trang {
+                Trang::Moi => {
+                    if phien != self.phien {
+                        return None;
+                    }
+                    if ben_ngoai {
+                        if self.chung {
+                            return None;
+                        }
+                        Some(Viec { trang: Trang::ChoClaude, da_chia: self.da_chia, phien: self.phien, phieu: self.phieu, hong: 0, chung: self.chung, rieng: self.rieng })
+                    } else {
+                        Some(Viec { trang: Trang::ChoGiamDoc, da_chia: self.da_chia, phien: self.phien, phieu: self.phieu, hong: 0, chung: self.chung, rieng: self.rieng })
+                    }
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn ban_quan_tri(self, lenh: Lenh) -> Option<Viec>
+        ensures bang { result ≡ specs.ban_quan_tri lenh self.trang self }
+        ensures luat { specs.Neu result (specs.Luat types.BanQuanTri lenh self) }
+    {
+        match lenh {
+            Lenh::BoPhieu(phien, phieu) => match self.trang {
+                Trang::ChoPhieu => {
+                    if phien != self.phien {
+                        return None;
+                    }
+                    if duoc_lam(phieu) {
+                        Some(Viec { trang: Trang::Moi, da_chia: self.da_chia, phien: self.phien, phieu, hong: 0, chung: false, rieng: self.rieng })
+                    } else {
+                        Some(Viec { trang: Trang::ChuaThuan, da_chia: self.da_chia, phien: self.phien, phieu, hong: 0, chung: false, rieng: self.rieng })
+                    }
+                }
+                _ => None,
+            },
+            Lenh::TheoPhep(phien, phieu) => match self.trang {
+                Trang::ChoPhieu => {
+                    if phien != self.phien {
+                        return None;
+                    }
+                    if self.rieng {
+                        return None;
+                    }
+                    if duoc_lam(phieu) {
+                        Some(Viec { trang: Trang::Moi, da_chia: self.da_chia, phien: self.phien, phieu, hong: 0, chung: true, rieng: self.rieng })
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Hỏng lần thứ ba thì dừng, chờ giám đốc. Xin riêng thì sang phiên mới, chờ bốn phiếu riêng.
+    fn may_chu(self, lenh: Lenh) -> Option<Viec>
+        ensures bang { result ≡ specs.may_chu lenh self.trang self }
+        ensures luat { specs.Neu result (specs.Luat types.MayChu lenh self) }
+    {
+        match lenh {
+            Lenh::Hong(phien) => match self.trang {
+                Trang::ChoPhieu | Trang::Moi => {
+                    if phien != self.phien {
+                        return None;
+                    }
+                    if self.hong < 2 {
+                        Some(Viec { trang: self.trang, da_chia: self.da_chia, phien: self.phien, phieu: self.phieu, hong: self.hong + 1, chung: self.chung, rieng: self.rieng })
+                    } else {
+                        Some(Viec { trang: Trang::Dung, da_chia: self.da_chia, phien: self.phien, phieu: self.phieu, hong: 0, chung: self.chung, rieng: self.rieng })
+                    }
+                }
+                _ => None,
+            },
+            Lenh::XinRieng(phien) => match self.trang {
+                Trang::ChoPhieu | Trang::Moi => {
+                    if phien != self.phien {
+                        return None;
+                    }
+                    if self.rieng {
+                        return None;
+                    }
+                    let can_rieng = Viec { trang: self.trang, da_chia: self.da_chia, phien: self.phien, phieu: self.phieu, hong: self.hong, chung: false, rieng: true };
+                    can_rieng.sang_phien_moi()
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+/// Phép chung: bốn người bỏ phiếu một lần cho cả loại việc thường. Không tạo ra được phép còn hiệu lực mà thiếu phiếu.
+#[derive(Clone, Copy)]
+pub struct Phep {
+    con: bool,
+    phieu: Phieu,
+    ghost du_phieu: { con ≡ true → nhat_tri phieu.minh_an phieu.kosalla phieu.dieu_am phieu.tri_quang ≡ true },
+}
+
+impl Phep {
+    /// Chưa ai bỏ phiếu, hoặc đã rút.
+    pub fn khong() -> Phep
+        ensures { result.con ≡ false }
+    {
+        Phep { con: false, phieu: chua_ai() }
+    }
+
+    pub fn bo_phieu(phieu: Phieu) -> Phep
+        ensures { (result.con ≡ nhat_tri phieu.minh_an phieu.kosalla phieu.dieu_am phieu.tri_quang) × (result.phieu ≡ phieu) }
+    {
+        Phep { con: duoc_lam(phieu), phieu }
+    }
+
+    /// Bốn lá phiếu của phép đang có hiệu lực. `None` là không có phép.
+    pub fn dang_co(self) -> Option<Phieu>
+        ensures co { self.con ≡ true → result ≡ Some self.phieu }
+        ensures het { self.con ≡ false → result ≡ None }
+        ensures du { specs.Neu result λ p. nhat_tri p.minh_an p.kosalla p.dieu_am p.tri_quang ≡ true }
+    {
+        if self.con { Some(self.phieu) } else { None }
+    }
+}
+
+/// Lượt gọi một mô hình trong ngày. Không tạo ra được một số lượt vượt trần.
+#[derive(Clone, Copy)]
+pub struct Luot {
+    da_dung: u32,
+    tran: u32,
+    ghost trong_tran: { da_dung ≤ tran },
+}
+
+impl Luot {
+    pub fn dau_ngay(tran: u32) -> Luot
+        ensures { (result.da_dung ≡ 0) × (result.tran ≡ tran) }
+    {
+        Luot { da_dung: 0, tran }
+    }
+
+    /// `None` là đã hết lượt hôm nay.
+    pub fn xin(self) -> Option<Luot>
+        ensures them_mot { specs.Neu result λ moi. (moi.da_dung ≡ self.da_dung + 1) × (moi.tran ≡ self.tran) }
+        ensures het { result ≡ None → self.da_dung ≡ self.tran }
+    {
+        if self.da_dung < self.tran {
+            Some(Luot { da_dung: self.da_dung + 1, tran: self.tran })
+        } else {
+            None
+        }
+    }
+
+    pub fn da_dung(self) -> u32
+        ensures { result ≡ self.da_dung }
+    {
+        self.da_dung
+    }
+}
+
+/// Số nhân viên. Không vượt 40, và chỉ thêm khi bốn người cùng thuận rồi giám đốc đồng ý.
+#[derive(Clone, Copy)]
+pub struct Doi {
+    so: u8,
+    ghost vua_du: { so ≤ 40 },
+}
+
+impl Doi {
+    pub fn tu(so: u8) -> Option<Doi>
+        ensures vua { specs.Neu result λ moi. (moi.so ≡ so) × (so ≤ 40) }
+        ensures nhan { so ≤ 40 → specs.Phai result λ moi. moi.so ≡ so }
+    {
+        if so <= 40 { Some(Doi { so }) } else { None }
+    }
+
+    pub fn them(self, phieu: Phieu, giam_doc_dong_y: bool) -> Option<Doi>
+        ensures dong_y { specs.Neu result λ _. giam_doc_dong_y ≡ true }
+        ensures du_phieu { specs.Neu result λ _. nhat_tri phieu.minh_an phieu.kosalla phieu.dieu_am phieu.tri_quang ≡ true }
+        ensures mot_nguoi { specs.Neu result λ moi. moi.so ≡ self.so + 1 }
+        ensures nhan {
+            giam_doc_dong_y ≡ true
+            → nhat_tri phieu.minh_an phieu.kosalla phieu.dieu_am phieu.tri_quang ≡ true
+            → self.so < 40
+            → specs.Phai result λ moi. moi.so ≡ self.so + 1
+        }
+    {
+        if !giam_doc_dong_y {
+            return None;
+        }
+        if !duoc_lam(phieu) {
+            return None;
+        }
+        if self.so < 40 { Some(Doi { so: self.so + 1 }) } else { None }
+    }
+
+    pub fn so(self) -> u8
+        ensures { result ≡ self.so }
+    {
+        self.so
+    }
+}

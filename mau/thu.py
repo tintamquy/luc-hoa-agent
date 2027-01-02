@@ -79,6 +79,15 @@ b0 = tk.read_bytes().split(b"\n"); b0[1] = b0[1][:30]; tk.write_bytes(b"\n".join
 # Hai chương trình cùng ghi một chuỗi: không đứt, không mất khối nào.
 import subprocess as SP, sys as SY; tk.unlink(); m.chuoi.Chuoi(tk, kd0); ma_con = "import sys, json, pathlib; sys.path.insert(0, sys.argv[1]); import chuoi; c = chuoi.Chuoi(pathlib.Path(sys.argv[2]), json.loads(pathlib.Path(sys.argv[1], 'khoi-dau.json').read_text('utf-8'))); [c.them('t', 'nhat-ky', f'{sys.argv[3]} {i}') for i in range(40)]"
 con = [SP.Popen([SY.executable, "-c", ma_con, str(pathlib.Path(__file__).resolve().parent), str(tk), t]) for t in ("A", "B", "C")]; assert [x.wait() for x in con] == [0, 0, 0]; r = m.chuoi.Chuoi(tk, kd0).kiem(); assert r["nguyen"] and r["khoi"] == 121, r
+# Lý do khởi động ghi vào nhật ký.
+lc = m.GOC / "lan-chay.json"; lc.unlink(missing_ok=True); ghi_c = []; that_nk = m.nhat_ky; m.nhat_ky = ghi_c.append
+m.bat_dau(); m.bat_dau(); m.ghi(lc, '{"ban": "0.1", "dung": true}'); m.bat_dau(); m.ghi(lc, json.dumps({"ban": m.BAN_SO, "dung": True})); m.bat_dau(); m.bat_dau("đổi ổ đĩa"); m.nhat_ky = that_nk
+for hong_t in ('{"ban":', '[]', 'x'): lc.write_text(hong_t, "utf-8"); m.nhat_ky = lambda x: None; m.bat_dau(); assert m.doc_json(lc)["ban"] == m.BAN_SO
+m.nhat_ky = that_nk
+# Nhiều chương trình cùng ghi nhật ký: không văng lỗi, không mất dòng, không sót tệp tạm.
+import tempfile as TF; g4 = TF.mkdtemp(); con = [SP.Popen([SY.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import cong_ty as m; [m.nhat_ky(f'{sys.argv[2]}-{i}.') for i in range(25)]", str(pathlib.Path(__file__).resolve().parent), t], env={**os.environ, "CONG_TY": g4, "PYTHONUTF8": "1"}, stdout=SP.DEVNULL) for t in "ABCD"]; assert [x.wait() for x in con] == [0] * 4
+nk4 = next(pathlib.Path(g4).rglob("Nhật ký/*.md")).read_text("utf-8"); assert all(f" {t}-{i}." in nk4 for t in "ABCD" for i in range(25)) and not list(pathlib.Path(g4).rglob("*.tam")); assert m.chuoi.Chuoi(pathlib.Path(g4) / "nhat-ky-khoi.jsonl", kd0).kiem() | {"cuoi": ""} == {"nguyen": True, "khoi": 101, "cuoi": ""}
+assert [t in x for t, x in zip(("lần đầu", "tắt đột ngột", "từ bản 0.1 sang", "dừng theo lệnh", "đổi ổ đĩa"), ghi_c)] == [True] * 5, ghi_c
 # Giờ Việt Nam, dù máy để giờ nào.
 import datetime as D2; assert abs((m.bay_gio() - D2.datetime.now(D2.timezone.utc).replace(tzinfo=None)).total_seconds() - 7 * 3600) < 5
 # Nhà cung cấp tự khai: khoá lấy từ biến môi trường, thiếu khoá thì không gọi, và nguyên tắc vẫn đứng đầu.
@@ -106,8 +115,17 @@ def goi_web(d, h=None, than=None):
 X = {"x-ma": ma_dung}; ngoai_h = {"Host": "congty.vd.vn", "x-forwarded-proto": "https"}
 assert goi_web("/api/suc-khoe")[0] == 200 and goi_web("/api/tinh-trang")[0] == 401 and goi_web("/api/tinh-trang", X)[0] == 200 and goi_web("/api/tinh-trang", {**X, **ngoai_h})[0] == 200 and goi_web("/api/tinh-trang", {**X, "Host": "ke-xau.com"})[0] == 421
 giao_t = json.dumps({"noi": "việc thử qua web"}).encode(); assert goi_web("/api/giao", {**X, **ngoai_h, "Origin": "https://ke-xau.com"}, giao_t)[0] == 421 and goi_web("/api/giao", {**X, **ngoai_h, "Origin": "https://congty.vd.vn"}, giao_t)[0] == 200
+class KHONG(U.HTTPRedirectHandler):
+    def redirect_request(s, *a, **k): return None
+try: U.build_opener(KHONG).open(U.Request(f"http://127.0.0.1:{cong}/a?b=1", headers={"Host": "congty.vd.vn", "x-forwarded-proto": "http"}), timeout=10); raise AssertionError
+except UE.HTTPError as e: assert e.code == 301 and e.headers["location"] == "https://congty.vd.vn/a?b=1"
+assert goi_web("/api/giao", {**X, "Host": "congty.vd.vn", "x-forwarded-proto": "http"}, giao_t)[0] == 403
 v_ok = goi_web("/api/vao", ngoai_h, json.dumps({"ma": ma_dung}).encode()); assert v_ok[0] == 200 and all(y in v_ok[1]["set-cookie"] for y in ("Secure", "HttpOnly", "SameSite=Strict")) and v_ok[1]["strict-transport-security"]
 assert [goi_web("/api/vao", {**ngoai_h, "cf-connecting-ip": "9.9.9.9"}, b'{"ma":"sai"}')[0] for _ in range(11)] == [401] * 10 + [429] and goi_web("/ma-vao.txt")[0] == 404 and goi_web("/nhat-ky-khoi.jsonl")[0] == 404
+vc = m.Viec(m.SO / "Việc" / "V-0910 Thử đội Claude.md"); vc.d = {"ma": "V-0910", "nguoi": "Nguyên Đức", "trang": "cho-claude"}; vc.than = "# Thử\n\n## Giám đốc giao\nsửa mã\n"; vc.luu()
+assert goi_web("/api/xet", X, json.dumps({"ma": "V-0910", "lam": "nhan"}).encode())[0] == 200 and m.Viec(vc.p).d["trang"] == "xong" and "ghi là đã xong" in m.Viec(vc.p).phan("Diễn biến") and goi_web("/api/xet", X, json.dumps({"ma": "V-0910", "lam": "nhan"}).encode())[0] == 422; vc.p.unlink()
+vc = m.Viec(m.SO / "Việc" / "V-0911 Thử Claude.md"); vc.d = {"ma": "V-0911", "nguoi": "Nguyên Đức", "trang": "cho-claude", "lan": "2", "claude": "xong", "claude_lan": "1"}; vc.than = "# Thử\n"; vc.luu(); the_c = lambda: next(y for y in T.tinh_trang(m)["claude"] if y["ma"] == "V-0911")["claude"]; assert the_c() == ""; vc.d["claude_lan"] = "2"; vc.luu(); assert the_c() == "xong"; vc.p.unlink()
+dai_t = m.ten_tep("Sửa Văn phòng 3D Lục Hoà  gọn lại, thêm nút thu âm và giọng nói trả lời giám đốc"); assert len(dai_t) <= 70 and "  " not in dai_t and dai_t.endswith("trả") or dai_t.endswith("trả lời"), dai_t; assert m.ten_tep("a" * 90) == "a" * 70 and m.ten_tep(" . ") == "Khong ten"
 srv.shutdown(); m.ghi(m.CH, cu_ch); m.ghi(m.GIAO, m.doc(m.GIAO).replace("\n- việc thử qua web", ""))
 # Bốn người ghi sổ cùng lúc, trang web đọc xen vào: không mất dòng nào, không lỗi.
 from concurrent.futures import ThreadPoolExecutor as TP
@@ -126,8 +144,20 @@ for x in m.cau_hinh()["nhan_vien"]: h = m.dan(f"Bạn là {x['ten']}."); assert 
 import inspect; assert all("he = dan(he)" in inspect.getsource(z) for z in GOC_HOI)
 from pathlib import Path
 g2 = nguyen_tac.PHAN_GOC; assert hashlib.sha256(g2.encode()).hexdigest() == "a2bca62b078710a7f8822005d539aad061b8a89b266ff35c807707c49739f791" and g2 in m.dan("x") and g2 in m.doc(m.NGUYEN_TAC_MD); nguyen_tac.PHAN_GOC = g2 + " "; assert not nguyen_tac.con_nguyen(); nguyen_tac.PHAN_GOC = g2
+# Hai bản đã khoá: đúng chữ đã bỏ phiếu, đi kèm mọi lần hỏi, đứng sau Phần Gốc, đổi một chữ là dừng.
+import lam_ro; kl = lam_ro.LAM_RO; kt = lam_ro.TRACH_NHIEM; H2 = lambda z: hashlib.sha256(z.encode()).hexdigest(); assert (H2(kl), H2(kt)) == ("b563a9fdee1d38a4e6ac15174284df56311e88e82b15b3f3291380160896dc47", "d61111bd63d21c436208b11b451b62660ee7d25ba0bc386ddf9117acc428503e")
+h = m.dan("vai"); assert h.count(kl) == h.count(kt) == 1 and h.index(g2) < h.index(kl) < h.index(kt) < h.rindex("vai") and m.dan(h) == h and kl in m.doc(m.NGUYEN_TAC_MD) and kt in m.doc(m.NGUYEN_TAC_MD)
+for ten, cu_ in (("LAM_RO", kl), ("TRACH_NHIEM", kt)):
+    setattr(lam_ro, ten, cu_ + " ")
+    for f in (m.giu_nguyen_tac, lambda: m.dan("x")):
+        try: f(); raise AssertionError(f"sửa {ten} mà vẫn chạy")
+        except SystemExit: pass
+    setattr(lam_ro, ten, cu_)
+# Nâng từ bản cũ thì nhật ký ghi là khoá thêm, không ghi nhầm là có người sửa sổ. Mở lại thì không ghi nữa.
+y = m.doc(m.NGUYEN_TAC_MD).strip(); m.NGUYEN_TAC_MD.write_text(y.split("\n\n# Bản làm rõ")[0], "utf-8"); NK = []; nk_that = m.nhat_ky; m.nhat_ky = NK.append; m.giu_nguyen_tac(); m.giu_nguyen_tac(); m.nhat_ky = nk_that; assert len(NK) == 1 and "Khoá thêm hai bản" in NK[0] and H2(kl) in NK[0] and m.doc(m.NGUYEN_TAC_MD).strip() == y, NK
 rt = Path(__file__).resolve().parent.parent / "loi" / "nguyen_tac" / "src" / "lib.rt"
 if rt.exists(): assert 'NGUYEN_TAC: &str = "' + g + '";' in rt.read_text("utf-8"), "bản Rattle lệch nguyên văn"
+if rt.exists(): import re as _re; h9 = {n: _re.search(rf'pub const {n}: &str = "(.*?)";', rt.read_text("utf-8"), _re.S)[1] for n in ("NGUYEN_TAC", "NOI_GOC", "PHAN_GOC", "NOI_VAI", "BO_SUNG")}; assert m.dan("vai thử") == "".join(h9.values()) + "vai thử", "lời dặn bản Rattle lệch bản Python"
 if rt.exists(): assert 'PHAN_GOC: &str = "' + g2 + '";' in rt.read_text("utf-8") and g2 in (rt.parents[3] / "SACH-TRANG.md").read_text("utf-8")
 z = json.loads(m.doc(m.CH)); z["nhan_vien"] = [n for n in z["nhan_vien"] if n["ten"] != "Diệu Âm"]; m.ghi(m.CH, json.dumps(z)); assert [n["ten"] for n in m.cau_hinh()["nhan_vien"][:4]] == list(B)
 c = m.cau_hinh(); v = m.cac_viec()[0]
@@ -164,5 +194,24 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
 h = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=h.serve_forever, daemon=True).start()
 s2 = importlib.util.spec_from_file_location("ct2", pathlib.Path(__file__).with_name("cong_ty.py")); m2 = importlib.util.module_from_spec(s2); s2.loader.exec_module(m2); k = pathlib.Path(os.environ["CONG_TY"]) / "khoa"; c["ai"]["trong_nha"] = {"dia_chi": f"http://127.0.0.1:{h.server_port}/v1", "mo_hinh": "x", "tep_khoa": str(k)}
+cu_url = m2.urllib.request.urlopen; NK2 = []; m2.nhat_ky = NK2.append; c["ai"]["them"] = {"la": {"dia_chi": "http://x/v1", "mo_hinh": "y"}}; import io as _io
+m2.urllib.request.urlopen = lambda r, timeout=0: _io.BytesIO(json.dumps({"choices": [{"message": {"content": "" if "//x/" in r.full_url else "nhà trả lời"}}]}).encode())
+assert m2.hoi_them(c, "la", "a", "b") == "nhà trả lời" and len(NK2) == 1 and "trả lời rỗng" in NK2[0], NK2
+try: m2.hoi_them(c, "la", "a", "b", chi_nao=True); raise AssertionError("bỏ phiếu mà lùi về AI khác")
+except RuntimeError: pass
+m2.urllib.request.urlopen = cu_url
 assert m2.hoi(c, "a", "b") == "ok"; k.write_text("bi-mat\n"); m2.hoi(c, "a", "b"); assert thay == [None, "Bearer bi-mat"]
+# Mất điện: chữ phải xuống đĩa trước khi tệp mang tên thật. Lúc ép xuống đĩa thì tệp thật vẫn còn chữ cũ.
+ep = os.fsync; luc_ep = []; tp = m.SO / "thu-ep.md"; m.ghi(tp, "cũ")
+def ghi_lai(fd): luc_ep.append((m.doc(tp).strip(), os.fstat(fd).st_size)); ep(fd)
+os.fsync = ghi_lai; m.ghi(tp, "mới"); os.fsync = ep; assert luc_ep and luc_ep[0][0] == "cũ" and luc_ep[0][1] >= len("mới\n".encode()) and m.doc(tp) == "mới\n", luc_ep
+# Tờ việc rỗng sau mất điện: cất tờ rỗng, giao lại từ lời giám đốc, và báo ra. Tờ có chữ hay tờ giám đốc đã xoá thì không đụng tới.
+cu_hoi = m.hoi_nao; m.hoi_nao = lambda c, he, de, **k: json.dumps({"nguoi": "An Lạc", "ten": "Việc mất điện", "xong_la": "Có bài"}); NK = []; nk_that = m.nhat_ky; m.nhat_ky = NK.append
+for rong in (b"", b"\0" * 300, b"\r\n \n"):
+    them(m.GIAO, "- Viết bài lúc mất điện\n"); assert m.nhan_viec(c) == 1; v = next(y for y in m.cac_viec() if "lúc mất điện" in y.phan("Giám đốc giao")); con = {y.p.name: y.p.read_bytes() for y in m.cac_viec() if y.p != v.p}; v.p.write_bytes(rong); NK.clear()
+    assert m.nhan_viec(c) == 1; l = [y for y in m.cac_viec() if "lúc mất điện" in y.phan("Giám đốc giao")]; assert len(l) == 1 and l[0].d["trang"] == "cho-phieu" and sum("lời giao vẫn còn" in y.lower() for y in NK) == 1, NK
+    assert m.doc(m.GIAO).count("Viết bài lúc mất điện ✔ [[") == 1 and {y.p.name: y.p.read_bytes() for y in m.cac_viec() if y.p != l[0].p} == con and any(z.read_bytes() == rong for z in (m.GOC / "sao-luu").glob("viec-rong-*/V-*.md")); NK.clear(); assert m.nhan_viec(c) == 0 and not NK
+    l[0].p.unlink(); assert m.nhan_viec(c) == 0 and not NK; m.ghi(m.GIAO, m.doc(m.GIAO).replace("lúc mất điện", "lúc trước"))
+la = m.SO / "Việc" / "V-8888 Lạ.md"; la.write_bytes(b""); assert m.nhan_viec(c) == 0 and len(NK) == 1 and "giao lại giúp" in NK[0] and not la.exists()
+m.hoi_nao = cu_hoi; m.nhat_ky = nk_that
 print("ĐẠT")

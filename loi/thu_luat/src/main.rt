@@ -1,0 +1,192 @@
+//! Đi thử mọi đường của luật giao việc. Mã thoát 0 là đúng hết, số khác là bước sai đầu tiên.
+//!
+//! Chứng minh nói luật không bao giờ bị phạm. Bài này kiểm điều ngược lại: việc đúng luật thì phải đi được.
+
+use luat::{Ai, Doi, Lenh, Luot, Phep, Trang, Viec};
+use nguyen_tac::Phieu;
+
+fn ma(viec: Viec) -> u8 {
+    match viec.trang() {
+        Trang::ChuaChia => 0,
+        Trang::ChoPhieu => 1,
+        Trang::ChuaThuan => 2,
+        Trang::Moi => 3,
+        Trang::ChoGiamDoc => 4,
+        Trang::ChoClaude => 5,
+        Trang::Xong => 6,
+        Trang::Dung => 7,
+        Trang::DaBo => 8,
+    }
+}
+
+fn phieu(minh_an: bool, kosalla: bool, dieu_am: bool, tri_quang: bool) -> Phieu {
+    Phieu { minh_an, kosalla, dieu_am, tri_quang }
+}
+
+/// Lệnh phải được nhận và việc phải tới đúng trạng thái `toi`.
+fn di(viec: &mut Viec, ai: Ai, lenh: Lenh, toi: u8) -> bool {
+    match viec.xet(ai, lenh) {
+        Some(moi) => {
+            *viec = moi;
+            ma(moi) == toi
+        }
+        None => false,
+    }
+}
+
+fn chan(viec: Viec, ai: Ai, lenh: Lenh) -> bool {
+    viec.xet(ai, lenh).is_none()
+}
+
+fn main() -> u8 {
+    let du = phieu(true, true, true, true);
+    let mut v = Viec::giao();
+
+    // Đường thẳng: giao, chia, đủ phiếu, nộp, giám đốc nhận.
+    if !chan(v, Ai::GiamDoc, Lenh::Nhan) { return 1; }
+    if !di(&mut v, Ai::Tho, Lenh::Chia, 1) { return 2; }
+    if !chan(v, Ai::Tho, Lenh::Chia) { return 3; }
+    if !chan(v, Ai::Tho, Lenh::BoPhieu(1, du)) { return 4; }
+    if !chan(v, Ai::GiamDoc, Lenh::BoPhieu(1, du)) { return 5; }
+    if !chan(v, Ai::BanQuanTri, Lenh::BoPhieu(0, du)) { return 6; }
+
+    // Chưa có phiếu thì không nộp bài được, dù nộp kiểu nào. Không ai đi vòng qua Ban quản trị.
+    if !chan(v, Ai::Tho, Lenh::Nop(1, false)) { return 7; }
+    if !chan(v, Ai::Tho, Lenh::Nop(1, true)) { return 8; }
+
+    // Thiếu một phiếu là chưa thuận. Phiếu lưu lại phải đúng lá vừa bỏ.
+    if !di(&mut v, Ai::BanQuanTri, Lenh::BoPhieu(1, phieu(true, true, true, false)), 2) { return 9; }
+    if !v.phieu().dieu_am || v.phieu().tri_quang { return 10; }
+    if !chan(v, Ai::Tho, Lenh::Nop(1, false)) { return 11; }
+
+    // Giám đốc nói thêm thì sang phiên mới, phiếu cho đề bài cũ không dùng được nữa.
+    if !chan(v, Ai::GiamDoc, Lenh::Sua(0)) { return 12; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(12), 1) { return 13; }
+    if !chan(v, Ai::BanQuanTri, Lenh::BoPhieu(1, du)) { return 14; }
+    if !di(&mut v, Ai::BanQuanTri, Lenh::BoPhieu(2, du), 3) { return 15; }
+    if !chan(v, Ai::Tho, Lenh::Nop(1, false)) { return 16; }
+    if !chan(v, Ai::Tho, Lenh::Nhan) { return 17; }
+    if !di(&mut v, Ai::Tho, Lenh::Nop(2, false), 4) { return 18; }
+    if !chan(v, Ai::Tho, Lenh::Nhan) { return 19; }
+
+    // Giám đốc trả lại thì phiếu cũ mất, phải bàn lại.
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(20), 1) { return 20; }
+    if v.phien() != 3 || v.phieu().minh_an { return 21; }
+    if !chan(v, Ai::Tho, Lenh::Nop(3, false)) { return 22; }
+
+    // Hỏng ba lần liền thì dừng. Tin báo hỏng của đề bài cũ không tính.
+    if !chan(v, Ai::MayChu, Lenh::Hong(2)) { return 23; }
+    if !di(&mut v, Ai::MayChu, Lenh::Hong(3), 1) { return 24; }
+    if !di(&mut v, Ai::MayChu, Lenh::Hong(3), 1) { return 25; }
+    if !di(&mut v, Ai::MayChu, Lenh::Hong(3), 7) { return 26; }
+    if !chan(v, Ai::MayChu, Lenh::Hong(3)) { return 27; }
+    if !chan(v, Ai::GiamDoc, Lenh::Nhan) { return 28; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(5), 1) { return 29; }
+
+    // Gốc 5: việc đang được làm, giám đốc vẫn dừng được. Bài nộp muộn bị bỏ.
+    if !di(&mut v, Ai::BanQuanTri, Lenh::BoPhieu(4, du), 3) { return 30; }
+    if !chan(v, Ai::Tho, Lenh::DungLai) { return 31; }
+    if !chan(v, Ai::BanQuanTri, Lenh::Bo) { return 32; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::DungLai, 7) { return 33; }
+    if !chan(v, Ai::Tho, Lenh::Nop(4, false)) { return 34; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(9), 1) { return 35; }
+
+    // Gốc 5: việc đang được làm, giám đốc vẫn sửa đề được. Bài của đề cũ bị bỏ.
+    if !di(&mut v, Ai::BanQuanTri, Lenh::BoPhieu(5, du), 3) { return 36; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(9), 1) { return 37; }
+    if !chan(v, Ai::Tho, Lenh::Nop(5, false)) { return 38; }
+
+    // Việc làm bên ngoài thì chuyển đội Claude, rồi giám đốc nhận.
+    if !di(&mut v, Ai::BanQuanTri, Lenh::BoPhieu(6, du), 3) { return 39; }
+    if !di(&mut v, Ai::Tho, Lenh::Nop(6, true), 5) { return 40; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Nhan, 6) { return 41; }
+
+    // Xong rồi thì không ai đổi được, trừ giám đốc.
+    if !chan(v, Ai::Tho, Lenh::Chia) { return 42; }
+    if !chan(v, Ai::BanQuanTri, Lenh::BoPhieu(6, du)) { return 43; }
+    if !chan(v, Ai::MayChu, Lenh::Hong(6)) { return 44; }
+    if !chan(v, Ai::GiamDoc, Lenh::DungLai) { return 45; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(7), 1) { return 46; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Bo, 8) { return 47; }
+    if !chan(v, Ai::GiamDoc, Lenh::Bo) { return 48; }
+    if !chan(v, Ai::GiamDoc, Lenh::Nhan) { return 49; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(7), 1) { return 50; }
+
+    // Chưa chia cho ai mà dừng rồi sửa thì vẫn phải chia, không nhảy thẳng tới bỏ phiếu.
+    v = Viec::giao();
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(3), 0) { return 51; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::DungLai, 7) { return 52; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(3), 0) { return 53; }
+    if !di(&mut v, Ai::Tho, Lenh::Chia, 1) { return 54; }
+
+    // Trần lượt gọi trong ngày.
+    match Luot::dau_ngay(1).xin() {
+        Some(luot) => {
+            if luot.da_dung() != 1 || luot.xin().is_some() { return 55; }
+        }
+        None => return 56,
+    }
+
+    // Số nhân viên.
+    if Doi::tu(41).is_some() { return 57; }
+    match Doi::tu(39) {
+        Some(doi) => {
+            if doi.them(du, false).is_some() { return 58; }
+            if doi.them(phieu(false, true, true, true), true).is_some() { return 59; }
+            match doi.them(du, true) {
+                Some(day) => {
+                    if day.so() != 40 || day.them(du, true).is_some() { return 60; }
+                }
+                None => return 61,
+            }
+        }
+        None => return 62,
+    }
+
+    // Phép chung: chỉ có khi đủ bốn phiếu.
+    if Phep::khong().dang_co().is_some() { return 63; }
+    if Phep::bo_phieu(phieu(true, false, true, true)).dang_co().is_some() { return 64; }
+    let phep = match Phep::bo_phieu(du).dang_co() {
+        Some(p) => p,
+        None => return 65,
+    };
+
+    // Việc thường: chia xong là làm theo phép chung, rồi giám đốc nhận. Chỉ Ban quản trị cho được, và phải đúng phiên.
+    v = Viec::giao();
+    if !chan(v, Ai::BanQuanTri, Lenh::TheoPhep(0, phep)) { return 66; }
+    if !di(&mut v, Ai::Tho, Lenh::Chia, 1) { return 67; }
+    if !chan(v, Ai::Tho, Lenh::TheoPhep(1, phep)) { return 68; }
+    if !chan(v, Ai::MayChu, Lenh::TheoPhep(1, phep)) { return 69; }
+    if !chan(v, Ai::BanQuanTri, Lenh::TheoPhep(0, phep)) { return 70; }
+    if !chan(v, Ai::BanQuanTri, Lenh::TheoPhep(1, phieu(true, true, true, false))) { return 71; }
+    if !di(&mut v, Ai::BanQuanTri, Lenh::TheoPhep(1, phep), 3) { return 72; }
+    if !v.chung() || v.rieng() || !v.phieu().tri_quang { return 73; }
+
+    // Theo phép chung thì không đưa việc ra ngoài được. Muốn ra thì xin riêng, và chỉ xin một lần.
+    if !chan(v, Ai::Tho, Lenh::Nop(1, true)) { return 74; }
+    if !chan(v, Ai::MayChu, Lenh::XinRieng(0)) { return 75; }
+    if !chan(v, Ai::Tho, Lenh::XinRieng(1)) { return 76; }
+    if !di(&mut v, Ai::MayChu, Lenh::XinRieng(1), 1) { return 77; }
+    if v.chung() || !v.rieng() || v.phieu().minh_an || v.phien() != 2 { return 78; }
+    if !chan(v, Ai::Tho, Lenh::Nop(1, false)) { return 79; }
+    if !chan(v, Ai::BanQuanTri, Lenh::TheoPhep(2, phep)) { return 80; }
+    if !di(&mut v, Ai::BanQuanTri, Lenh::BoPhieu(2, du), 3) { return 81; }
+    if v.chung() { return 82; }
+    if !chan(v, Ai::MayChu, Lenh::XinRieng(2)) { return 83; }
+    if !di(&mut v, Ai::Tho, Lenh::Nop(2, true), 5) { return 84; }
+
+    // Giám đốc trả lại thì vẫn phải xin riêng.
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(5), 1) { return 85; }
+    if !chan(v, Ai::BanQuanTri, Lenh::TheoPhep(3, phep)) { return 86; }
+
+    // Việc thường bị trả lại thì phép của phiên cũ không dùng cho phiên mới, phải xét lại.
+    v = Viec::giao();
+    if !di(&mut v, Ai::Tho, Lenh::Chia, 1) { return 87; }
+    if !di(&mut v, Ai::BanQuanTri, Lenh::TheoPhep(1, phep), 3) { return 88; }
+    if !di(&mut v, Ai::Tho, Lenh::Nop(1, false), 4) { return 89; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::Sua(5), 1) { return 90; }
+    if v.chung() { return 91; }
+    if !di(&mut v, Ai::BanQuanTri, Lenh::TheoPhep(2, phep), 3) { return 92; }
+    if !di(&mut v, Ai::GiamDoc, Lenh::DungLai, 7) { return 93; }
+    0
+}

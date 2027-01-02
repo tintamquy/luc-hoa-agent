@@ -1,0 +1,64 @@
+-- Các mục tiêu mà bộ chứng minh tự động không tự ra.
+from RattleGenerated.Prelude use ThisTarget
+mod Bam {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.bam.crate.needs {𝓁} use
+    bam-loop-con-init-goal, bam-loop-x-preserved-goal, bam-returns-goal,
+    chu_hex-loop-x-preserved-goal, chu_hex-returns-goal, nen-returns-goal
+from Rattle.bam.specs.Sha256 use Vong, cac_khoi, dau_h, dem, hang_k, hex, nen, ra, sha256, vao, viet, vong
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from native.List use length, lengths, replicate, take, take_of_length-le
+from std.List use List, [], append-nil, append_assoc, foldl, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Hết 64 vòng thì cộng trạng thái cũ vào là ra đúng `nen`.
+ket_thuc : (h m : List ℕ) (v : Vong)
+    → foldl vong v [] ≡ foldl vong (vao h m) hang_k → ra h v ≡ nen h m
+unfolding nen
+ket_thuc h m v xong = ap (ra h) xong
+
+-- Đệm xong thì chia hết cho 64.
+dem_chan : (tin : List ℕ) → length (dem tin) % 64 ≡ 0
+dem_chan tin = grind (lengths)
+
+-- Còn dưới 64 byte là hết khối.
+het_khoi : (h m : List ℕ) → length m < 64 → cac_khoi (length m / 64) h m ≡ h
+het_khoi h m ngan = let khong : length m / 64 ≡ 0 = omega in ap (λ n. cac_khoi n h m) khong
+
+bam_la : (tin : List ℕ) → viet (cac_khoi (length (dem tin) / 64) dau_h (dem tin)) ≡ sha256 tin
+unfolding sha256
+bam_la _ = refl
+
+pub nen-returns : nen-returns-goal
+nen-returns known =
+    let het = (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let xong = rw het at known.loop-k.invariant in
+    let cuoi = ket_thuc known.args.h known.args.m.now _ xong in
+    grind (with_elements, cuoi)
+
+pub chu_hex-loop-x-preserved : chu_hex-loop-x-preserved-goal
+unfolding hex
+chu_hex-loop-x-preserved known = grind (with_elements, append_assoc)
+
+pub chu_hex-returns : chu_hex-returns-goal
+unfolding hex
+chu_hex-returns known = grind (with_elements, append-nil)
+
+pub bam-loop-x-preserved : bam-loop-x-preserved-goal
+bam-loop-x-preserved known = grind (with_elements, append_assoc)
+
+pub bam-loop-con-init : bam-loop-con-init-goal
+bam-loop-con-init known =
+    let dung : known.deref-con.result.now ≡ dem known.args.tin.now =
+      grind (with_elements, append_assoc, take_of_length-le) in
+    (ap (λ m. cac_khoi (length m / 64) dau_h m) dung, ap (λ m. length m % 64) dung ∙ dem_chan known.args.tin.now)
+
+pub bam-returns : bam-returns-goal
+bam-returns known =
+    let het = (rw known.in-None-next.is at known.next.ensures.value.lower).0 in
+    let ra_du = rw het at known.loop-x.invariant in
+    let khong_du = rw known.in-None.is at known.split_first_chunk.ensures.value in
+    let ngan : length known.loop-con.con.now < 64 = omega in
+    sym (append-nil known.loop-x.ra) ∙ ra_du
+    ∙ ap viet (sym (het_khoi known.loop-con.h known.loop-con.con.now ngan) ∙ known.loop-con.invariant.0)
+    ∙ bam_la known.args.tin.now

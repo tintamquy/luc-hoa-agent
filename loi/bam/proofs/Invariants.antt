@@ -1,0 +1,36 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.bam.crate.given {𝓁} as given
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌<◌
+from Rattle.bam.specs.Sha256 use cac_khoi, dau_h, dem, hang_k, hex, vao, viet, vong
+from native.List use length
+from std.List use foldl, ◌++◌
+from std.Path use ◌≡◌
+
+-- Mỗi vòng lặp: phần đã làm cộng phần còn lại luôn bằng toàn bộ đặc tả.
+abbrev pub nen : given.nen-given
+nen = record {
+  loop-k = λ now.
+      foldl vong (record {
+        a = now.a; b = now.b; c = now.c; d = now.d; e = now.e; f = now.f; g = now.g; i = now.i;
+        w0 = now.w0; w1 = now.w1; w2 = now.w2; w3 = now.w3;
+        w4 = now.w4; w5 = now.w5; w6 = now.w6; w7 = now.w7;
+        w8 = now.w8; w9 = now.w9; w10 = now.w10; w11 = now.w11;
+        w12 = now.w12; w13 = now.w13; w14 = now.w14; w15 = now.w15;
+      }) now.k-iterator ≡ foldl vong (vao now.h now.m.now) hang_k;
+}
+
+abbrev pub bam : given.bam-given
+bam = record {
+  loop-con = λ now.
+      (cac_khoi (length now.con.now / 64) now.h now.con.now
+        ≡ cac_khoi (length (dem now.tin.now) / 64) dau_h (dem now.tin.now))
+      × (length now.con.now % 64 ≡ 0);
+  loop-x = λ now. now.ra ++ viet now.x-iterator ≡ viet now.h;
+}
+
+abbrev pub chu_hex : given.chu_hex-given
+chu_hex = record {
+  loop-x = λ now. now.ra ++ hex now.x-iterator ≡ hex now.b.now;
+}

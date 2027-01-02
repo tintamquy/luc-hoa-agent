@@ -38,6 +38,24 @@ def khoa_tep(p: Path):
             try: yield
             finally: fcntl.flock(f, fcntl.LOCK_UN)
 
+def thay_tep(tam, tep) -> None:
+    """Trên Windows, chương trình khác có thể đang giữ tệp trong chốc lát nên việc thay tệp bị từ chối. Thử lại tối đa khoảng hai giây rồi mới báo lỗi."""
+    for lan in range(40):
+        try: tam.replace(tep); return
+        except PermissionError:
+            if os.name != "nt" or lan == 39: raise
+            time.sleep(.05)
+
+def ep_thu_muc(p) -> None:
+    """Tên tệp mới cũng phải xuống đĩa. Windows không mở thư mục kiểu này được, và tự lo phần đó."""
+    if os.name == "nt": return
+    f = os.open(p, os.O_RDONLY)
+    try: os.fsync(f)
+    finally: os.close(f)
+
+def ghi_chac(p, x: str) -> None:
+    with open(p, "w", encoding="utf-8", newline="\n") as f: f.write(x); f.flush(); os.fsync(f.fileno())
+
 class Chuoi:
     def __init__(s, tep: Path, dau: dict, luc: str = ""):
         s.tep, s.dau, s.cuoi, s.co, s.khoa = tep, dau, None, -1, tep.with_suffix(".khoa")
@@ -67,7 +85,7 @@ class Chuoi:
         """Lỡ ghi chuyện riêng của ai thì giám đốc cho che nội dung khối đó. Mã vẫn giữ nên chuỗi không đứt, và lý do che nằm ở khối mới."""
         if so < 1 or not ly_do.strip(): raise ValueError("Không che được khối đầu, và phải có lý do.")
         with khoa_tep(s.khoa):
-            ds = s.tep.read_text("utf-8").splitlines(); k = json.loads(ds[so]); k["noi"] = None; k["muoi"] = ""; ds[so] = dong(k).rstrip("\n"); tam = s.tep.with_suffix(".tam"); tam.write_text("\n".join(ds) + "\n", "utf-8", newline="\n"); tam.replace(s.tep); s.cuoi = None
+            ds = s.tep.read_bytes().decode("utf-8").rstrip("\n").split("\n"); k = json.loads(ds[so]); k["noi"] = None; k["muoi"] = ""; ds[so] = dong(k).rstrip("\n"); tam = s.tep.with_suffix(".tam"); ghi_chac(tam, "\n".join(ds) + "\n"); thay_tep(tam, s.tep); ep_thu_muc(s.tep.parent); s.cuoi = None
             return s._them(luc, "che", {"khoi": so, "ly_do": ly_do})
     def kiem(s) -> dict:
         """Đi lại từ khối đầu. Trả về chỗ đứt đầu tiên nếu có."""

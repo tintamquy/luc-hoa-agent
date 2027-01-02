@@ -1,0 +1,18 @@
+-- Một lệnh lên cả bảng việc. `none` là không được phép.
+from Prim.Native.Nat use ℕ
+from Rattle.luat.specs use buoc
+from Rattle.luat.types use Ai, Lenh, Viec
+from native.List use get_elem?, set
+from std.List use List
+from std.Option use Option, none, some
+
+abbrev pub thay : ℕ → List Viec → Option Viec → Option (List Viec)
+thay ma ds (some moi) = some (set ds ma moi)
+thay _ _ none = none
+
+abbrev pub lam_viec : ℕ → Ai → Lenh → List Viec → Option Viec → Option (List Viec)
+lam_viec ma ai lenh ds (some v) = thay ma ds (buoc ai lenh v)
+lam_viec _ _ _ _ none = none
+
+abbrev pub lam : ℕ → Ai → Lenh → List Viec → Option (List Viec)
+lam ma ai lenh ds = lam_viec ma ai lenh ds (get_elem? ds ma)

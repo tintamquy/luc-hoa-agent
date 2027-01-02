@@ -1,0 +1,69 @@
+-- Khối nào được vào sổ, và sổ ra sao sau khi nhận.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌
+from Rattle.bam.specs.Sha256 use hex, sha256
+from Rattle.chuoi.types use Duoi, Khoi
+from native.Bool use ltb
+from native.List use replicate
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+abbrev pub chu_so : (luot n : ℕ) → List ℕ
+chu_so zero _ = []
+chu_so (suc luot) n = cond (ltb n 10) [ 48 + n ] (chu_so luot (n / 10) ++ [ 48 + n % 10 ])
+
+-- {"loai":
+abbrev pub chu_loai : List ℕ
+chu_loai = [ 123, 34, 108, 111, 97, 105, 34, 58 ]
+
+-- ,"luc":
+abbrev pub chu_luc : List ℕ
+chu_luc = [ 44, 34, 108, 117, 99, 34, 58 ]
+
+-- ,"noi_ma":"
+abbrev pub chu_noi_ma : List ℕ
+chu_noi_ma = [ 44, 34, 110, 111, 105, 95, 109, 97, 34, 58, 34 ]
+
+-- ","so":
+abbrev pub chu_so_khoi : List ℕ
+chu_so_khoi = [ 34, 44, 34, 115, 111, 34, 58 ]
+
+-- ,"truoc":"
+abbrev pub chu_truoc : List ℕ
+chu_truoc = [ 44, 34, 116, 114, 117, 111, 99, 34, 58, 34 ]
+
+-- "}
+abbrev pub chu_het : List ℕ
+chu_het = [ 34, 125 ]
+
+abbrev pub dau_de : Khoi → List ℕ
+dau_de k =
+    chu_loai ++ k.loai ++ chu_luc ++ k.luc ++ chu_noi_ma ++ k.noi_ma ++ chu_so_khoi ++ chu_so 20 k.so
+      ++ chu_truoc ++ k.truoc ++ chu_het
+
+abbrev pub ma_cua : List ℕ → List ℕ
+ma_cua b = hex (sha256 b)
+
+abbrev pub duoi_dau : List ℕ → Duoi
+duoi_dau goc = record { so = 0; ma = replicate 64 48; goc = goc }
+
+-- Nội dung còn thì phải đúng mã. Đã che thì chỉ được là khối sau khối đầu.
+abbrev pub NoiDung : Duoi → Khoi → Option (List ℕ) → Type 0
+NoiDung _ k (some b) = ma_cua b ≡ k.noi_ma
+NoiDung d _ none = 0 < d.so
+
+abbrev pub Hop : Duoi → Khoi → Type 0
+Hop d k =
+    (k.so ≡ d.so)
+    × (k.truoc ≡ d.ma)
+    × NoiDung d k k.noi
+    × (ma_cua (dau_de k) ≡ k.ma)
+    × (d.so ≡ 0 → k.ma ≡ d.goc)
+
+abbrev pub sau : Duoi → Khoi → Duoi
+sau d k = record { so = d.so + 1; ma = k.ma; goc = d.goc }
+
+abbrev pub Nhan : Duoi → Khoi → Option Duoi → Type 0
+Nhan d k (some moi) = Hop d k × (moi ≡ sau d k)
+Nhan _ _ none = Unit

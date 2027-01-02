@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "thu_luat",
+    deps = [
+        "//luat",
+        "//nguyen_tac",
+        "@rattle//library/std",
+    ],
+)

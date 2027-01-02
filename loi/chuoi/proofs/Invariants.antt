@@ -1,0 +1,8 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+
+-- Mỗi lần gọi lại thì bớt một lượt.
+abbrev pub chu_so-size : (luot n : ℕ) → ℕ
+chu_so-size luot _ = luot

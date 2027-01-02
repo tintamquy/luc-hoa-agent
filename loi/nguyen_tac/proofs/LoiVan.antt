@@ -1,0 +1,31 @@
+-- Lời văn trong mã đúng từng byte như trong đặc tả.
+from RattleGenerated.Prelude use ThisTarget
+mod LoiVan {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.nguyen_tac.crate.needs {𝓁} use
+    doc_bo_sung-returns-goal,
+    doc_nguyen_tac-returns-goal,
+    doc_noi_goc-returns-goal,
+    doc_noi_vai-returns-goal,
+    doc_phan_goc-returns-goal
+from Rattle.nguyen_tac.specs.NguyenTac use bo_sung, nguyen_tac, noi_goc, noi_vai, phan_goc
+from std.Path use refl
+
+pub doc_bo_sung-returns : doc_bo_sung-returns-goal
+unfolding bo_sung
+doc_bo_sung-returns _ = refl
+
+pub doc_nguyen_tac-returns : doc_nguyen_tac-returns-goal
+unfolding nguyen_tac
+doc_nguyen_tac-returns _ = refl
+
+pub doc_noi_goc-returns : doc_noi_goc-returns-goal
+unfolding noi_goc
+doc_noi_goc-returns _ = refl
+
+pub doc_noi_vai-returns : doc_noi_vai-returns-goal
+unfolding noi_vai
+doc_noi_vai-returns _ = refl
+
+pub doc_phan_goc-returns : doc_phan_goc-returns-goal
+unfolding phan_goc
+doc_phan_goc-returns _ = refl

@@ -1,5 +1,8 @@
 so/
 ma-vao.txt
+ma-tho.txt
+ma-claude.txt
+bazel-*
 cau-hinh.json
 dem-*
 *.jsonl

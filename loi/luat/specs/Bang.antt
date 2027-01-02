@@ -1,0 +1,112 @@
+-- Bảng chuyển trạng thái. `none` là không được phép, việc giữ nguyên.
+-- Dòng nào không có ở đây thì không tồn tại.
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.luat.types use
+    Ai, BanQuanTri, Bo, BoPhieu, Chia, ChoClaude, ChoGiamDoc, ChoPhieu, ChuaChia, ChuaThuan, DaBo, Dung, DungLai,
+    GiamDoc, Hong, Lenh, MayChu, Moi, Nhan, Nop, Sua, TheoPhep, Tho, Trang, Viec, XinRieng, Xong
+from Rattle.nguyen_tac.specs use nhat_tri
+from Rattle.nguyen_tac.types use Phieu
+from native.Bool use eqb, ltb
+from std.Bool use cond, false, true
+from std.Option use Option, none, some
+
+abbrev pub chua_ai : Phieu
+chua_ai = record { minh_an = false; kosalla = false; dieu_am = false; tri_quang = false }
+
+-- Giám đốc vừa giao.
+abbrev pub viec_moi : Viec
+viec_moi = record { trang = ChuaChia; da_chia = false; phien = 0; phieu = chua_ai; hong = 0; chung = false; rieng = false }
+
+-- Đổi trạng thái, giữ nguyên đề bài và phiếu.
+abbrev pub sang : Trang → Viec → Viec
+sang trang v = record { trang = trang; da_chia = v.da_chia; phien = v.phien; phieu = v.phieu; hong = 0; chung = v.chung; rieng = v.rieng }
+
+-- Đề bài sang phiên mới, phiếu xoá sạch. Chưa chia cho ai thì vẫn chờ chia, chia rồi thì Ban quản trị bàn lại.
+-- Phép chung cho phiên cũ cũng hết. Dấu phải xin riêng thì còn mãi.
+-- Số phiên chỉ hết khi tới 2^64 - 1.
+abbrev pub sang_phien_moi : Viec → Option Viec
+sang_phien_moi v =
+    cond (ltb v.phien 18446744073709551615)
+      (some (record {
+        trang = cond v.da_chia ChoPhieu ChuaChia;
+        da_chia = v.da_chia;
+        phien = v.phien + 1;
+        phieu = chua_ai;
+        hong = 0;
+        chung = false;
+        rieng = v.rieng;
+      }))
+      none
+
+abbrev pub chia : Viec → Option Viec
+chia v = sang_phien_moi (record { trang = v.trang; da_chia = true; phien = v.phien; phieu = v.phieu; hong = v.hong; chung = v.chung; rieng = v.rieng })
+
+abbrev pub hong_mot_lan : Viec → Option Viec
+hong_mot_lan v =
+    cond (ltb v.hong 2)
+      (some (record { trang = v.trang; da_chia = v.da_chia; phien = v.phien; phieu = v.phieu; hong = v.hong + 1; chung = v.chung; rieng = v.rieng }))
+      (some (sang Dung v))
+
+-- Đưa ra bỏ phiếu riêng, mỗi việc chỉ một lần.
+abbrev pub xin_rieng : Viec → Option Viec
+xin_rieng v =
+    cond v.rieng
+      none
+      (sang_phien_moi (record { trang = v.trang; da_chia = v.da_chia; phien = v.phien; phieu = v.phieu; hong = v.hong; chung = false; rieng = true }))
+
+-- Gốc 5: giám đốc luôn có quyền dừng, sửa hoặc bỏ mọi việc.
+abbrev pub giam_doc : Lenh → Trang → Viec → Option Viec
+giam_doc (Sua chu) _ v = cond (eqb chu 0) none (sang_phien_moi v)
+giam_doc Nhan ChoGiamDoc v = some (sang Xong v)
+giam_doc Nhan ChoClaude v = some (sang Xong v)
+giam_doc DungLai Xong _ = none
+giam_doc DungLai DaBo _ = none
+giam_doc DungLai Dung _ = none
+giam_doc DungLai _ v = some (sang Dung v)
+giam_doc Bo DaBo _ = none
+giam_doc Bo _ v = some (sang DaBo v)
+giam_doc _ _ _ = none
+
+abbrev pub tho : Lenh → Trang → Viec → Option Viec
+tho Chia ChuaChia v = chia v
+tho (Nop phien ben_ngoai) Moi v =
+    cond (eqb phien v.phien)
+      (cond ben_ngoai (cond v.chung none (some (sang ChoClaude v))) (some (sang ChoGiamDoc v)))
+      none
+tho _ _ _ = none
+
+abbrev pub ban_quan_tri : Lenh → Trang → Viec → Option Viec
+ban_quan_tri (BoPhieu phien phieu) ChoPhieu v =
+    cond (eqb phien v.phien)
+      (some (record {
+        trang = cond (nhat_tri phieu.minh_an phieu.kosalla phieu.dieu_am phieu.tri_quang) Moi ChuaThuan;
+        da_chia = v.da_chia;
+        phien = v.phien;
+        phieu = phieu;
+        hong = 0;
+        chung = false;
+        rieng = v.rieng;
+      }))
+      none
+ban_quan_tri (TheoPhep phien phieu) ChoPhieu v =
+    cond (eqb phien v.phien)
+      (cond v.rieng
+        none
+        (cond (nhat_tri phieu.minh_an phieu.kosalla phieu.dieu_am phieu.tri_quang)
+          (some (record { trang = Moi; da_chia = v.da_chia; phien = v.phien; phieu = phieu; hong = 0; chung = true; rieng = v.rieng }))
+          none))
+      none
+ban_quan_tri _ _ _ = none
+
+abbrev pub may_chu : Lenh → Trang → Viec → Option Viec
+may_chu (Hong phien) ChoPhieu v = cond (eqb phien v.phien) (hong_mot_lan v) none
+may_chu (Hong phien) Moi v = cond (eqb phien v.phien) (hong_mot_lan v) none
+may_chu (XinRieng phien) ChoPhieu v = cond (eqb phien v.phien) (xin_rieng v) none
+may_chu (XinRieng phien) Moi v = cond (eqb phien v.phien) (xin_rieng v) none
+may_chu _ _ _ = none
+
+abbrev pub buoc : Ai → Lenh → Viec → Option Viec
+buoc GiamDoc lenh v = giam_doc lenh v.trang v
+buoc Tho lenh v = tho lenh v.trang v
+buoc BanQuanTri lenh v = ban_quan_tri lenh v.trang v
+buoc MayChu lenh v = may_chu lenh v.trang v

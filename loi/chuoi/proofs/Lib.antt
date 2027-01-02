@@ -1,0 +1,10 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.chuoi.crate.needs use dau_de-returns-goal
+from Rattle.core.specs.Lemmas.Auto use auto
+pub from Rattle.core.specs.Lemmas.Auto use with_lists as default_tactic
+
+-- Các bổ đề so sánh danh sách làm mục tiêu này quá nặng, nên ở đây chỉ dùng bộ thường.
+pub dau_de-returns {𝓁} : dau_de-returns-goal {𝓁}
+dau_de-returns known = grind (auto)

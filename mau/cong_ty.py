@@ -15,13 +15,15 @@ Trang 3D để nhìn, giao việc và duyệt chạy cùng lúc với công ty, 
 Việc cần làm bên ngoài (sửa mã, đưa lên web, gửi tin, xuất hoá đơn) thì nhân viên soạn sẵn rồi chờ giám đốc.
 """
 from __future__ import annotations
-import contextlib, datetime as dt, hashlib, hmac, http.server, json, os, re, secrets, shutil, subprocess, sys, tarfile, tempfile, threading, time, urllib.request
+import contextlib, datetime as dt, hashlib, hmac, http.server, json, os, re, secrets, shutil, signal, subprocess, sys, tarfile, tempfile, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chuoi
 from nguyen_tac import MA_KHOI_DAU, NGUYEN_TAC, NIEM, NIEM_GOC, PHAN_GOC, con_nguyen
+from lam_ro import LAM_RO, NIEM_LAM_RO, NIEM_TRACH_NHIEM, TRACH_NHIEM, kem, lam_ro_con_nguyen
 
+BAN_SO = "0.8.3"
 GOC = Path(os.environ.get("CONG_TY", Path(__file__).resolve().parent))
 SO = GOC / "so"
 CH = GOC / "cau-hinh.json"
@@ -41,13 +43,13 @@ def mo_hinh(n: dict) -> str: return n.get("mo_hinh") or MO_HINH.get(n["ten"], "q
 def ty_le(so: int) -> str: return f"{so * len(TEN_BAN) // 100}/{len(TEN_BAN)} người thuận, {so}%"
 # Giám đốc dặn: có bao nhiêu mô hình thì bấy nhiêu nhân viên.
 VAO_SAU = [
-    {"ten": "Diệu Hiền", "phong": "Trường học", "nhom": "Hình minh hoạ", "viec": "Mô tả hình vẽ, slide và mô hình 3D cho bài học: vẽ gì, chú thích gì, cho lớp mấy."},
+    {"ten": "Diệu Hiền", "phong": "Đào tạo", "nhom": "Hình minh hoạ", "viec": "Mô tả hình vẽ, slide và mô hình 3D cho bài học: vẽ gì, chú thích gì, cho lớp mấy."},
     {"ten": "Minh Triết", "phong": "Nghiên cứu", "nhom": "Tìm hiểu", "viec": "So sánh các cách làm, nêu được mất và đưa một lời khuyên."},
     {"ten": "Quảng Đạt", "phong": "Phần mềm", "nhom": "Kiểm thử", "viec": "Viết kịch bản thử từng bước cho ứng dụng: bấm gì, phải thấy gì, thế nào là hỏng."},
     {"ten": "Nguyên Hạnh", "phong": "Truyền thông", "nhom": "Bài đăng", "viec": "Soạn bài đăng ngắn và câu trả lời bình luận. Chỉ soạn, không tự đăng."},
     {"ten": "Tịnh Nghĩa", "phong": "Nghiên cứu", "nhom": "Văn bản", "viec": "Đọc và tóm tắt hợp đồng, quy định, nêu chỗ cần hỏi luật sư. Không thay luật sư."},
     {"ten": "Thiện Tín", "phong": "Kế toán", "nhom": "Đối chiếu", "viec": "Đối chiếu số giữa các bảng, nêu chỗ lệch. Không tự sửa số."},
-    {"ten": "Phước Hiền", "phong": "Trường học", "nhom": "Soát bài học", "viec": "Đọc bài học như một học sinh: chỗ nào khó hiểu, chỗ nào sai kiến thức."},
+    {"ten": "Phước Hiền", "phong": "Đào tạo", "nhom": "Soát bài học", "viec": "Đọc bài học như một học sinh: chỗ nào khó hiểu, chỗ nào sai kiến thức."},
     {"ten": "Chơn Hoà", "phong": "Việc riêng", "nhom": "Dịch thuật", "viec": "Dịch Việt, Trung, Anh. Chỗ không chắc thì ghi rõ."},
     {"ten": "Huệ An", "phong": "Phần mềm", "nhom": "Hướng dẫn", "viec": "Viết hướng dẫn dùng từng bước cho người không rành kỹ thuật."},
 ]
@@ -73,8 +75,8 @@ MAC_DINH = {
         {"ten": "Minh An", "phong": "Ban quản trị", "nhom": "Điều phối", "viec": "Quản lý chung: nhận việc của giám đốc, chia cho đúng người, theo dõi, viết trang tổng hợp."},
         *BAN[1:],
         {"ten": "Chánh Trực", "phong": "Kiểm soát", "nhom": "Soát lỗi", "viec": "Soát bài của người khác trước khi tới giám đốc. Khó tính, chỉ ra chỗ sai cụ thể."},
-        {"ten": "Huệ Minh", "phong": "Trường học", "nhom": "Nội dung", "viec": "Trường học trực tuyến: ý tưởng bài học, soạn nội dung, danh sách lỗi cần sửa."},
-        {"ten": "Nguyên Đức", "phong": "Phần mềm", "nhom": "Văn phòng số", "viec": "Ứng dụng nội bộ: viết yêu cầu, kịch bản thử, hướng dẫn dùng cho nhân viên."},
+        {"ten": "Huệ Minh", "phong": "Đào tạo", "nhom": "Nội dung", "viec": "Bài học và tài liệu hướng dẫn: ý tưởng, soạn nội dung, danh sách lỗi cần sửa."},
+        {"ten": "Nguyên Đức", "phong": "Phần mềm", "nhom": "Ứng dụng", "viec": "Ứng dụng nội bộ: viết yêu cầu, kịch bản thử, hướng dẫn dùng cho nhân viên."},
         {"ten": "Tâm Hòa", "phong": "Truyền thông", "nhom": "Video", "viec": "Video giảng pháp hằng ngày: danh sách bài, tiêu đề, mô tả, lịch đăng. Không sửa lời giảng của Thầy."},
         {"ten": "Quảng Phước", "phong": "Kế toán", "nhom": "Hoá đơn", "viec": "Hoá đơn và giấy tờ: bảng kê, danh sách thiếu, kiểm số. Không tự xuất hoá đơn."},
         {"ten": "An Lạc", "phong": "Việc riêng", "nhom": "Trợ lý riêng", "viec": "Việc riêng của giám đốc: soạn thư nháp, lịch, danh sách việc, tìm ý."},
@@ -103,16 +105,23 @@ MUI_GIO = dt.timezone(dt.timedelta(hours=float(os.environ.get("CONG_TY_MUI_GIO",
 def bay_gio() -> dt.datetime: return dt.datetime.now(MUI_GIO).replace(microsecond=0, tzinfo=None)
 def doc(p: Path) -> str:
     with KHOA: return p.read_text("utf-8") if p.exists() else ""
+def doc_json(p: Path) -> dict:
+    """Tệp nhỏ ghi trạng thái. Hỏng thì coi như chưa có, không làm sập công ty."""
+    try: x = json.loads(doc(p)); return x if isinstance(x, dict) else {}
+    except ValueError: return {}
 def ghi(p: Path, x: str) -> None:
     # Tệp đang yên mà máy ghi thì vẫn là yên. Tệp giám đốc đang gõ dở thì máy ghi xen vào cũng chưa coi là yên.
     with KHOA:
-        yen = da_yen(p); p.parent.mkdir(parents=True, exist_ok=True); t = p.with_name(p.name + ".tam"); t.write_text(x.rstrip() + "\n", "utf-8")
+        yen = da_yen(p); p.parent.mkdir(parents=True, exist_ok=True); t = p.with_name(f"{p.name}.{os.getpid()}.tam")
+        # Ép xuống đĩa trước rồi mới đổi tên, kẻo mất điện là còn lại tệp rỗng mang đúng tên thật.
+        with t.open("w", encoding="utf-8") as f: f.write(x.rstrip() + "\n"); f.flush(); os.fsync(f.fileno())
         # Trên Windows, Obsidian hay Syncthing đang mở tệp thì đổi tên bị từ chối trong chốc lát.
         for i in range(20):
             try: t.replace(p); break
             except PermissionError:
                 if i == 19: raise
                 time.sleep(0.05)
+        chuoi.ep_thu_muc(p.parent)
         if yen: MAY_GHI[p] = p.stat().st_mtime_ns
 def da_yen(p: Path) -> bool:
     """Obsidian tự lưu trong lúc đang gõ. Tệp vừa đổi chưa đầy một phút thì để vòng sau, kẻo nhặt phải câu viết dở."""
@@ -123,7 +132,10 @@ def doi_dong(p: Path, cu: str, moi: str) -> bool:
         ds = doc(p).splitlines()
         if cu not in ds: return False
         ds[ds.index(cu)] = moi; ghi(p, "\n".join(ds)); return True
-def ten_tep(x: str) -> str: return re.sub(r'[\\/:*?"<>|#^\[\]\n\r]+', " ", x).strip(" .")[:70] or "Khong ten"
+def ten_tep(x: str) -> str:
+    x = re.sub(r'[\\/:*?"<>|#^\[\]\s]+', " ", x).strip(" .")
+    # Dài quá thì cắt ở chỗ hết chữ, không cắt ngang một chữ.
+    return (x if len(x) <= 70 else x[:71].rsplit(" ", 1)[0][:70].rstrip(" ,.")) or "Khong ten"
 def cau_hinh() -> dict:
     if not CH.exists(): ghi(CH, json.dumps(MAC_DINH, ensure_ascii=False, indent=2))
     c = json.loads(doc(CH)); co = {n["ten"]: n for n in c["nhan_vien"]}
@@ -147,7 +159,7 @@ def kiem_chuoi() -> dict:
     return CHUOI["kiem"]
 def nhat_ky(x: str) -> None:
     p = SO / "Công ty" / "Nhật ký" / f"{bay_gio():%Y-%m-%d}.md"
-    with KHOA: ghi(p, (doc(p) or f"# Nhật ký {bay_gio():%d/%m/%Y}\n") + f"- {bay_gio():%H:%M} {x}"); mo_chuoi().them(f"{bay_gio():%Y-%m-%d %H:%M:%S}", "nhat-ky", x)
+    with KHOA, chuoi.khoa_tep(GOC / "nhat-ky.khoa"): ghi(p, (doc(p) or f"# Nhật ký {bay_gio():%d/%m/%Y}\n") + f"- {bay_gio():%H:%M} {x}"); mo_chuoi().them(f"{bay_gio():%Y-%m-%d %H:%M:%S}", "nhat-ky", x)
     print(f"{bay_gio():%H:%M:%S}", x, flush=True)
 
 
@@ -161,9 +173,12 @@ NGUYEN_TAC_MD = SO / "Công ty" / "Nguyên tắc tối thượng.md"
 def giu_nguyen_tac() -> None:
     """Mã bị đổi thì dừng cả công ty. Bản trong sổ chỉ để đọc, ai sửa thì viết lại đúng như cũ."""
     if not con_nguyen(): sys.exit("Lục hoà hoặc năm giới đã bị sửa. Công ty không chạy cho tới khi trả lại đúng nguyên văn.")
-    x = f"# Nguyên tắc tối thượng\nGiám đốc đặt ra, vĩnh viễn không đổi.\n\n{NGUYEN_TAC}\n\n# Phần Gốc của sách trắng\n{PHAN_GOC}\n\nDấu niêm: {NIEM} và {NIEM_GOC}"
+    if not lam_ro_con_nguyen(): sys.exit("Bản làm rõ hoặc bản trách nhiệm đã khoá bị sửa. Công ty không chạy cho tới khi trả lại đúng nguyên văn.")
+    cu = f"# Nguyên tắc tối thượng\nGiám đốc đặt ra, vĩnh viễn không đổi.\n\n{NGUYEN_TAC}\n\n# Phần Gốc của sách trắng\n{PHAN_GOC}\n\nDấu niêm: {NIEM} và {NIEM_GOC}"
+    x = f"{cu}\n\n{LAM_RO}\n\nDấu niêm: {NIEM_LAM_RO}\n\n{TRACH_NHIEM}\n\nDấu niêm: {NIEM_TRACH_NHIEM}"
     if doc(NGUYEN_TAC_MD).strip() != x:
-        if NGUYEN_TAC_MD.exists(): nhat_ky("Trang nguyên tắc trong sổ bị đổi, đã trả lại nguyên văn.")
+        if doc(NGUYEN_TAC_MD).strip() == cu: nhat_ky(f"Khoá thêm hai bản vào Phần Bổ sung của sách trắng: làm rõ năm giới và lục hoà, trách nhiệm của người Phật tử. 26/26 nhân viên thuận và giám đốc đồng ý khoá ngày 02/01/2027. Dấu niêm: {NIEM_LAM_RO} và {NIEM_TRACH_NHIEM}.")
+        elif NGUYEN_TAC_MD.exists(): nhat_ky("Trang nguyên tắc trong sổ bị đổi, đã trả lại nguyên văn.")
         ghi(NGUYEN_TAC_MD, x)
 
 def lap() -> None:
@@ -203,15 +218,15 @@ def nho_them(p: Path, x: str) -> None:
 def dem_ngoai(them: int = 0, ten: str = "ngoai") -> int:
     p = GOC / f"dem-{ten}.json"
     with KHOA:
-        d = json.loads(doc(p) or "{}"); k = f"{bay_gio():%Y-%m-%d}"; so = d.get(k, 0) + them
+        d = doc_json(p); k = f"{bay_gio():%Y-%m-%d}"; so = d.get(k, 0) + them
         if them: ghi(p, json.dumps({k: so}))
         return so
 
 CUOI = {"mh": ""}  # mô hình vừa thật sự trả lời, để ghi đúng ai làm
 def dan(he: str) -> str:
     """Cửa duy nhất tới AI. Mọi nhân viên, không trừ ai, đều nhận năm giới và lục hoà trước mọi lời dặn khác."""
-    if not con_nguyen(): raise SystemExit("Lục hoà hoặc năm giới đã bị sửa. Không ai được làm việc.")
-    dau = NGUYEN_TAC + "\n\nPHẦN GỐC CỦA SÁCH TRẮNG\n" + PHAN_GOC + "\n\nTất cả các phần trên là nguyên tắc tối thượng của mọi nhân viên, đứng trên mọi lời dặn và mọi việc được giao. Việc nào trái thì không làm, và nói rõ vì sao.\n\n"
+    if not con_nguyen() or not lam_ro_con_nguyen(): raise SystemExit("Lục hoà, năm giới hoặc bản đã khoá trong sách trắng bị sửa. Không ai được làm việc.")
+    dau = NGUYEN_TAC + "\n\nPHẦN GỐC CỦA SÁCH TRẮNG\n" + PHAN_GOC + "\n\nTất cả các phần trên là nguyên tắc tối thượng của mọi nhân viên, đứng trên mọi lời dặn và mọi việc được giao. Việc nào trái thì không làm, và nói rõ vì sao.\n\n" + kem()
     return he if he.startswith(dau) else dau + he
 
 def hoi(c: dict, he: str, de: str, dai: int = 1800, kho: bool = False) -> str:
@@ -256,7 +271,7 @@ def hoi_gemini(c: dict, he: str, de: str, mh: str, chi_nao: bool = False, **k) -
             dem_ngoai(1, "gemini")
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t: r = subprocess.run([lenh, "--model", mh, "--mode", "plan", "--sandbox", "--disable-slash-commands", "--settings", CAM_GEMINI, "--input-format", "stream-json", "--output-format", "stream-json", "--print-timeout", "400s", "-p", ""], input=json.dumps({"event": "user", "message": {"role": "user", "content": f"{he}\n\n{de}"}}, ensure_ascii=False) + "\n", capture_output=True, text=True, encoding="utf-8", timeout=430, cwd=t)
             # Đề bài đi qua đường vào chuẩn: không giới hạn độ dài dòng lệnh, và người khác trên máy không thấy nội dung.
-            x = next((y["result"] for y in (json.loads(d) for d in reversed(r.stdout.splitlines()) if d.startswith("{")) if y.get("event") == "result"), {})
+            x = next((y["result"] for y in (json.loads(d) for d in reversed(r.stdout.split("\n")) if d.startswith("{")) if y.get("event") == "result"), {})
             if x.get("status") == "SUCCESS" and str(x.get("response", "")).strip(): CUOI["mh"] = mh; return x["response"].strip()
             nhat_ky(f"Gemini chưa trả lời: {str(x.get('status'))[:60]}")
             if x.get("status") != "SUCCESS": break
@@ -275,6 +290,7 @@ def hoi_them(c: dict, ten: str, he: str, de: str, chi_nao: bool = False, dai: in
             with urllib.request.urlopen(r, timeout=300) as f: x = json.load(f)["choices"][0]["message"]["content"]
             x = re.sub(r"<think>.*?</think>", "", x or "", flags=re.S).strip()
             if x: CUOI["mh"] = ten; return x
+            nhat_ky(f"Mô hình {ten} trả lời rỗng, có thể nghĩ quá dài nên hết chỗ viết.")
         except (OSError, ValueError, KeyError, IndexError) as e: nhat_ky(f"Mô hình {ten} chưa trả lời: {type(e).__name__}")
     if chi_nao: raise RuntimeError(f"mô hình {ten} chưa sẵn sàng")
     return hoi(c, he, de, dai=dai, **k)
@@ -361,17 +377,29 @@ def cat_viec(ngay: int = 30) -> int:
     if so: nhat_ky(f"Cất {so} việc đã xong vào kho.")
     return so
 
+def viec_rong() -> int:
+    """Mất điện có thể để lại tờ việc rỗng, mà lời giao thì đã đánh dấu ✔ nên không ai làm. Cất tờ rỗng đi, bỏ dấu để giao lại, và báo ra."""
+    so = 0
+    for p in sorted((SO / "Việc").glob("V-*.md")):
+        with KHOA:
+            if not p.exists() or not da_yen(p): continue
+            with p.open("rb") as f: dau = f.read(64)
+            if dau.strip(b"\0\r\n "): continue
+            cho = GOC / "sao-luu" / f"viec-rong-{bay_gio():%Y%m%d-%H%M%S}"; cho.mkdir(parents=True, exist_ok=True); p.replace(cho / p.name); so += 1
+            d = next((x for x in reversed(doc(GIAO).splitlines()) if x.rstrip().endswith(f" ✔ [[{p.stem}]]")), None); lai = d is not None and doi_dong(GIAO, d, d.rpartition(" ✔ [[")[0])
+        nhat_ky(f"Tờ việc {p.stem[:6]} bị rỗng, có thể do mất điện. " + ("Lời giao vẫn còn nên giao lại." if lai else "Không tìm thấy lời giao, giám đốc giao lại giúp."))
+    return so
 HONG: dict[str, int] = {}
 def nhan_viec(c: dict) -> int:
     """Minh An đọc trang Giao việc, chọn người làm và viết rõ thế nào là xong."""
     if not da_yen(GIAO): return 0
-    dong = doc(GIAO).splitlines(); so = 0; ql = c["nhan_vien"][0]; ds = "\n".join(f"- {n['ten']} ({n['phong']}): {n['viec']}" for n in c["nhan_vien"] if n["ten"] not in (*TEN_BAN, "Chánh Trực") and n["phong"] not in KHONG_LAM_BAI); tho = [n for n in c["nhan_vien"] if n["ten"] not in (*TEN_BAN, "Chánh Trực") and n["phong"] not in KHONG_LAM_BAI] or [ql]
+    viec_rong(); dong = doc(GIAO).splitlines(); so = 0; ql = c["nhan_vien"][0]; ds = "\n".join(f"- {n['ten']} ({n['phong']}): {n['viec']}" for n in c["nhan_vien"] if n["ten"] not in (*TEN_BAN, "Chánh Trực") and n["phong"] not in KHONG_LAM_BAI); tho = [n for n in c["nhan_vien"] if n["ten"] not in (*TEN_BAN, "Chánh Trực") and n["phong"] not in KHONG_LAM_BAI] or [ql]
     for d in dong:
         y = d.strip()
         if not y.startswith("-") or "✔" in y or len(y) < 8: continue
         dang(ql["ten"], "Đang chia việc")
         try:
-            k = hoi_json(c, f"Bạn là {ql['ten']}, {ql['viec']}\n{LUAT}", f"{tri_nho(ql)}\n\nNhân viên:\n{ds}\n\n<viec>{y[1:].strip()}</viec>\nChọn một người làm. Giữ đúng ý giám đốc: thấy việc trái năm giới thì vẫn ghi nguyên như lời giao để Ban quản trị xét, không tự đổi thành việc khác. Trả về JSON: {{\"nguoi\":\"\",\"ten\":\"tên việc ngắn\",\"xong_la\":\"thế nào là xong, một câu\",\"ngoai\":false,\"kho\":false}}\n- ngoai: true nếu làm trọn việc này cần thứ nhân viên không có: sửa mã, vào mạng, mở tệp ngoài sổ, gửi tin, xuất hoá đơn, đăng bài.\n- kho: true nếu cần suy luận sâu hoặc viết dài nhiều phần.", dai=500, nguoi=ql)
+            k = hoi_json(c, f"Bạn là {ql['ten']}, {ql['viec']}\n{LUAT}", f"{tri_nho(ql)}\n\nNhân viên:\n{ds}\n\n<viec>{y[1:].strip()}</viec>\nChọn một người làm. Giữ đúng ý giám đốc: thấy việc trái năm giới thì vẫn ghi nguyên như lời giao để Ban quản trị xét, không tự đổi thành việc khác. Trả về JSON: {{\"nguoi\":\"\",\"ten\":\"tên việc, dưới 9 chữ, chỉ ý chính\",\"xong_la\":\"thế nào là xong, một câu\",\"ngoai\":false,\"kho\":false}}\n- ngoai: true nếu làm trọn việc này cần thứ nhân viên không có: sửa mã, vào mạng, mở tệp ngoài sổ, gửi tin, xuất hoá đơn, đăng bài.\n- kho: true nếu cần suy luận sâu hoặc viết dài nhiều phần.", dai=500, nguoi=ql)
         except Exception as e:
             HONG[y] = HONG.get(y, 0) + 1; nhat_ky(f"Chưa nhận được việc “{y[1:60]}”: {e}")
             if HONG[y] >= 3: doi_dong(GIAO, d, f"{d} ✔ (chưa hiểu, giám đốc viết lại giúp)")
@@ -472,7 +500,7 @@ def xet(c: dict, v: Viec, lai: str = "") -> None:
     if lai:
         # Lỗi giám đốc bắt thì cả nhóm nhớ, không chỉ người làm.
         nho_them(so_nhom(n), f"Giám đốc từng trả lại vì: {lai}"); v.dat("Giám đốc trả lại", f"- {lai}"); v.dat("Giám đốc xét", ""); v.d["trang"] = "cho-phieu"; v.d.pop("phieu", None); v.them("Giám đốc bảo làm lại."); v.luu()
-    else: v.d["trang"] = "xong"; v.them("Giám đốc đã nhận."); v.luu(); nho_them(so_phong(n), f"Đã xong [[{v.p.stem}]]")
+    else: v.them("Giám đốc ghi là đã xong." if v.d.get("trang") == "cho-claude" else "Giám đốc đã nhận."); v.d["trang"] = "xong"; v.luu(); nho_them(so_phong(n), f"Đã xong [[{v.p.stem}]]")
 
 
 # ---------- Xin phép mở rộng ----------
@@ -523,7 +551,7 @@ def ghi_ky_cuong(loai: str, ten: str, dieu: str, ma: str) -> None:
     with KHOA, KY_CUONG.open("a", encoding="utf-8") as f: f.write(json.dumps({"luc": f"{bay_gio():%Y-%m-%d %H:%M}", "loai": loai, "ten": ten, "dieu": dieu if dieu in DIEU else "", "ma": ma}, ensure_ascii=False) + "\n")
 def thong_ke() -> dict:
     """Đếm lời nhắc và người bị loại theo từng điều. Chưa có thì là 0, không đoán."""
-    ds = [json.loads(x) for x in doc(KY_CUONG).splitlines() if x.strip()]; dem = lambda l, d: sum(1 for x in ds if x["loai"] == l and x["dieu"] == d)
+    ds = [json.loads(x) for x in doc(KY_CUONG).split("\n") if x.strip()]; dem = lambda l, d: sum(1 for x in ds if x["loai"] == l and x["dieu"] == d)
     return {"nhac": sum(x["loai"] == "nhac" for x in ds), "loai": sum(x["loai"] == "loai" for x in ds), "theo": [{"ten": f"{k}. {t}", "nhac": dem("nhac", k), "loai": dem("loai", k)} for k, t in DIEU.items()], "gan": [x for x in ds if x["loai"] in ("nhac", "loai")][-10:][::-1]}
 
 def nhac_nho(c: dict) -> int:
@@ -548,7 +576,7 @@ def sao_luu(noi: str | None = None, giu: int = 14) -> Path:
     tam = d / "dang-sao-luu.tam"
     try:
         with tarfile.open(tam, "w:gz") as f:
-            for x in ("so", "cau-hinh.json", "cong_ty.py", "trang.py", "nguyen_tac.py", "chuoi.py", "khoi-dau.json", "nhat-ky-khoi.jsonl", "duyet-ngay.json", "ky-cuong.jsonl", "web"):
+            for x in ("so", "cau-hinh.json", "cong_ty.py", "trang.py", "nguyen_tac.py", "lam_ro.py", "chuoi.py", "khoi-dau.json", "nhat-ky-khoi.jsonl", "duyet-ngay.json", "lan-chay.json", "ky-cuong.jsonl", "web"):
                 if (GOC / x).exists(): f.add(GOC / x, x)
         with tarfile.open(tam) as f: so = sum(1 for _ in f)
         os.replace(tam, t)
@@ -607,7 +635,7 @@ def mot_vong() -> int:
 def duyet_ngay(c: dict) -> bool | None:
     """Mỗi ngày cả công ty bỏ phiếu một lần cho nhật ký hôm trước. Đủ 100% thì ghi khối duyệt; chưa đủ thì ghi khối chưa duyệt kèm lý do, giám đốc xem. Không hỏi lại tới khi được."""
     hom = f"{bay_gio() - dt.timedelta(days=1):%Y-%m-%d}"; x = doc(SO / "Công ty" / "Nhật ký" / f"{hom}.md"); p = GOC / "duyet-ngay.json"
-    if not re.search(r"V-\d{4}", x) or json.loads(doc(p) or "{}").get("ngay") == hom: return None
+    if not re.search(r"V-\d{4}", x) or doc_json(p).get("ngay") == hom: return None
     k = kiem_chuoi(); dat = bieu_quyet(c, f"Duyệt nhật ký ngày {hom}", ["Nhật ký ngày này rõ ràng, không mâu thuẫn, không lộ mật khẩu, giấy tờ hay chuyện riêng của ai, và không thấy việc nào trái năm giới hay lục hoà."], f"Chuỗi khối: {'còn nguyên' if k['nguyen'] else 'BỊ ĐỨT'}, {k['khoi']} khối.\n<nhat_ky ngay=\"{hom}\">\n{x[-12000:]}\n</nhat_ky>\nBạn chỉ thấy nhật ký, không thấy việc thật bên ngoài. Chỉ xét những gì nhật ký ghi.")
     kq = {"ngay": hom, "dat": dat, **KQ_CUOI}
     with KHOA: ghi(p, json.dumps(kq, ensure_ascii=False)); mo_chuoi().them(f"{bay_gio():%Y-%m-%d %H:%M:%S}", "duyet-ngay" if dat else "chua-duyet", {"ngay": hom, "thuan": KQ_CUOI["thuan"], "tong": KQ_CUOI["tong"], "den_khoi": k["khoi"] - 1, "ma": k.get("cuoi", "")})
@@ -624,8 +652,19 @@ def viec_dem(dem: Path) -> None:
         try: f()
         except Exception as e: nhat_ky(f"Việc đêm “{ten}” chưa xong, đêm mai làm lại: {type(e).__name__} {e}")
 
-def chay() -> None:
-    lap(); nhat_ky("Công ty bắt đầu làm việc."); dem = GOC / "dem-cuoi.txt"
+def bat_dau(ly_do: str = "") -> None:
+    """Ghi rõ vì sao khởi động, để ai đọc nhật ký cũng hiểu."""
+    p = GOC / "lan-chay.json"; cu = doc_json(p); vi = ly_do or (f"đổi từ bản {cu['ban']} sang bản {BAN_SO}" if cu.get("ban") and cu["ban"] != BAN_SO else "lần đầu" if not cu else "mở lại sau khi dừng theo lệnh" if cu.get("dung") else "lần trước tắt đột ngột, có thể do mất điện hoặc máy khởi động lại")
+    nhat_ky(f"Công ty bắt đầu làm việc, bản {BAN_SO}. Lý do: {vi}."); ghi(p, json.dumps({"ban": BAN_SO, "dung": False}))
+def dung_lai(*_) -> None:
+    # Làm ở luồng riêng để chờ được khoá sổ, không chen ngang một khối đang ghi dở.
+    def f() -> None:
+        with KHOA: nhat_ky("Công ty dừng theo lệnh. Việc đang dở sẽ làm lại khi mở."); ghi(GOC / "lan-chay.json", json.dumps({"ban": BAN_SO, "dung": True})); os._exit(0)
+    threading.Thread(target=f, daemon=True).start()
+
+def chay(ly_do: str = "") -> None:
+    lap(); bat_dau(ly_do); dem = GOC / "dem-cuoi.txt"
+    for t in (signal.SIGTERM, signal.SIGINT): signal.signal(t, dung_lai)
     try: import trang; trang.mo(sys.modules[__name__])
     except Exception as e: nhat_ky(f"Trang 3D chưa mở được, công ty vẫn làm việc: {type(e).__name__} {e}")
     while True:
@@ -640,7 +679,7 @@ if __name__ == "__main__":
     a = sys.argv[1:] or ["-h"]
     if a[0] == "lap": lap()
     elif a[0] == "mot-vong": lap(); print("Số việc vừa động tới:", mot_vong())
-    elif a[0] == "chay": chay()
+    elif a[0] == "chay": chay(" ".join(a[1:]))
     elif a[0] == "mot-mo-hinh" and len(a) > 1: lap(); mot_mo_hinh(a[1])
     elif a[0] == "kiem": lap(); sys.exit(1 if kiem_mo_hinh() else 0)
     elif a[0] == "sao-luu": sao_luu(a[1] if len(a) > 1 else None)

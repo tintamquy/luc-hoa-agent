@@ -1,0 +1,60 @@
+#![targets("x86_64-linux")]
+
+//! BẢNG VIỆC: mọi việc của công ty, đánh số từ 0.
+//!
+//! Một lệnh chỉ đổi được đúng một việc, và chỉ đổi theo bảng của `luat`. Bị từ chối thì cả bảng giữ nguyên.
+//! Không có cách nào xoá một việc khỏi bảng.
+
+use luat::{Ai, Lenh, Viec};
+
+ghost { from Rattle.luat.specs use viec_moi };
+ghost { from native.List use get_elem? };
+
+#[derive(Drop)]
+pub struct Bang {
+    ds: Vec<Viec>,
+}
+
+impl Bang {
+    pub fn moi() -> Bang
+        ensures { result.ds ≡ [] }
+    {
+        Bang { ds: Vec::new() }
+    }
+
+    pub fn dai(&self) -> usize
+        ensures { result ≡ length self.now.ds }
+    {
+        self.ds.len()
+    }
+
+    pub fn xem(&self, ma: usize) -> Option<Viec>
+        ensures { result ≡ get_elem? self.now.ds ma }
+    {
+        if ma < self.ds.len() { Some(self.ds[ma]) } else { None }
+    }
+
+    /// Giám đốc giao thêm một việc. Việc mới luôn đứng cuối và chưa chia cho ai.
+    pub fn giao(&mut self)
+        ensures { self.new.ds ≡ self.old.ds ++ [ viec_moi ] }
+    {
+        self.ds.push(Viec::giao());
+    }
+
+    /// Trả về `true` nếu lệnh được phép và đã làm.
+    pub fn lam(&mut self, ma: usize, ai: Ai, lenh: Lenh) -> bool
+        ensures duoc { result ≡ true → specs.lam ma ai lenh self.old.ds ≡ Some self.new.ds }
+        ensures khong { result ≡ false → (specs.lam ma ai lenh self.old.ds ≡ None) × (self.new.ds ≡ self.old.ds) }
+    {
+        if ma >= self.ds.len() {
+            return false;
+        }
+        match self.ds[ma].xet(ai, lenh) {
+            Some(moi) => {
+                self.ds[ma] = moi;
+                true
+            }
+            None => false,
+        }
+    }
+}
